@@ -1,4 +1,4 @@
-"""Circadian curve and color calculation engine for MJ Adaptive Lighting."""
+"""Circadian curve and color calculation engine for Dynamic Lighting."""
 
 from __future__ import annotations
 

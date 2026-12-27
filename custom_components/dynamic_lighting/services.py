@@ -1,4 +1,4 @@
-"""Service actions for MJ Adaptive Lighting."""
+"""Service actions for Dynamic Lighting."""
 
 from __future__ import annotations
 
@@ -25,8 +25,8 @@ from .const import (
     SERVICE_RESET_MANUAL_CONTROL,
     SERVICE_SET_MANUAL_CONTROL,
 )
-from .interceptor import AdaptiveLightingHub, get_hub
-from .manager import AdaptiveLightingManager
+from .interceptor import DynamicLightingHub, get_hub
+from .manager import DynamicLightingManager
 
 APPLY_SCHEMA = vol.Schema(
     {
@@ -60,10 +60,10 @@ SET_MANUAL_CONTROL_SCHEMA = vol.Schema(
 
 
 def _resolve_target_managers(
-    hub: AdaptiveLightingHub,
+    hub: DynamicLightingHub,
     config_entry_id: str | None,
     entity_ids: str | list[str] | None,
-) -> list[tuple[AdaptiveLightingManager, list[str] | None]]:
+) -> list[tuple[DynamicLightingManager, list[str] | None]]:
     """Resolve matching profile managers and optional scoped light entity lists."""
     normalized_entities: list[str] | None
     if isinstance(entity_ids, str):

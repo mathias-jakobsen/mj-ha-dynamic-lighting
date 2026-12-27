@@ -14,12 +14,12 @@ from tests.ha_stubs import (
 
 install_ha_stubs()
 
-from custom_components.mj_adaptive_lighting.interceptor import AdaptiveLightingHub  # noqa: E402
-from custom_components.mj_adaptive_lighting.manager import (  # noqa: E402
-    AdaptiveLightingConfig,
-    AdaptiveLightingManager,
+from custom_components.dynamic_lighting.interceptor import DynamicLightingHub  # noqa: E402
+from custom_components.dynamic_lighting.manager import (  # noqa: E402
+    DynamicLightingConfig,
+    DynamicLightingManager,
 )
-from custom_components.mj_adaptive_lighting.targets import (  # noqa: E402
+from custom_components.dynamic_lighting.targets import (  # noqa: E402
     resolve_profile_targets,
 )
 
@@ -284,13 +284,13 @@ class TestTargetsAndOverlap(unittest.IsolatedAsyncioTestCase):
         )
 
     async def test_multi_profile_overlap_specificity_ownership(self) -> None:
-        hub = AdaptiveLightingHub(self.hass)
+        hub = DynamicLightingHub(self.hass)
 
         # Broad label profile
-        house_mgr = AdaptiveLightingManager(
+        house_mgr = DynamicLightingManager(
             self.hass,
             "entry_house",
-            AdaptiveLightingConfig(
+            DynamicLightingConfig(
                 name="House",
                 target={"label_id": ["adaptive"]},
                 intercept_turn_on=False,
@@ -298,10 +298,10 @@ class TestTargetsAndOverlap(unittest.IsolatedAsyncioTestCase):
             hub,
         )
         # More specific area profile for bedroom
-        bedroom_mgr = AdaptiveLightingManager(
+        bedroom_mgr = DynamicLightingManager(
             self.hass,
             "entry_bedroom",
-            AdaptiveLightingConfig(
+            DynamicLightingConfig(
                 name="Bedroom",
                 target={"area_id": ["bedroom"]},
                 intercept_turn_on=False,

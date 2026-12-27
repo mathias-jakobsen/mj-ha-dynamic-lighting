@@ -4,7 +4,7 @@ apply:
       required: false
       selector:
         config_entry:
-          integration: mj_adaptive_lighting
+          integration: dynamic_lighting
     entity_id:
       required: false
       selector:
@@ -40,7 +40,7 @@ reset_manual_control:
       required: false
       selector:
         config_entry:
-          integration: mj_adaptive_lighting
+          integration: dynamic_lighting
     entity_id:
       required: false
       selector:
@@ -59,7 +59,7 @@ set_manual_control:
       required: false
       selector:
         config_entry:
-          integration: mj_adaptive_lighting
+          integration: dynamic_lighting
     entity_id:
       required: false
       selector:

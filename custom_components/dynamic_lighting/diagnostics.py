@@ -1,4 +1,4 @@
-"""Diagnostics support for MJ Adaptive Lighting."""
+"""Diagnostics support for Dynamic Lighting."""
 
 from __future__ import annotations
 
@@ -8,15 +8,15 @@ from typing import Any
 from homeassistant.components.diagnostics import async_redact_data
 from homeassistant.core import HomeAssistant
 
-from . import AdaptiveLightingConfigEntry
+from . import DynamicLightingConfigEntry
 
 TO_REDACT: set[str] = {"latitude", "longitude", "unique_id"}
 
 
 async def async_get_config_entry_diagnostics(
-    hass: HomeAssistant, entry: AdaptiveLightingConfigEntry
+    hass: HomeAssistant, entry: DynamicLightingConfigEntry
 ) -> dict[str, Any]:
-    """Return diagnostics for an MJ Adaptive Lighting profile entry."""
+    """Return diagnostics for an Dynamic Lighting profile entry."""
     manager = entry.runtime_data
     hub = manager.hub
     resolved = manager.resolved_targets

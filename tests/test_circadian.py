@@ -9,14 +9,14 @@ from tests.ha_stubs import install_ha_stubs
 
 install_ha_stubs()
 
-from custom_components.mj_adaptive_lighting.circadian import (  # noqa: E402
+from custom_components.dynamic_lighting.circadian import (  # noqa: E402
     CircadianParameters,
     apply_curve,
     calculate_circadian_snapshot,
     clamp_kelvin,
     is_rgb_color_matching,
 )
-from custom_components.mj_adaptive_lighting.const import (  # noqa: E402
+from custom_components.dynamic_lighting.const import (  # noqa: E402
     CURVE_LINEAR,
     CURVE_LOGARITHMIC,
     CURVE_QUINTIC,

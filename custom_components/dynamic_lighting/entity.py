@@ -1,4 +1,4 @@
-"""Base entity class for MJ Adaptive Lighting."""
+"""Base entity class for Dynamic Lighting."""
 
 from __future__ import annotations
 
@@ -7,16 +7,16 @@ from homeassistant.helpers.device_registry import DeviceEntryType, DeviceInfo
 from homeassistant.helpers.entity import Entity
 
 from .const import DOMAIN, INTEGRATION_NAME
-from .manager import AdaptiveLightingManager
+from .manager import DynamicLightingManager
 
 
-class AdaptiveLightingEntity(Entity):
-    """Base entity attached to an MJ Adaptive Lighting profile device."""
+class DynamicLightingEntity(Entity):
+    """Base entity attached to an Dynamic Lighting profile device."""
 
     _attr_has_entity_name = True
     _attr_should_poll = False
 
-    def __init__(self, manager: AdaptiveLightingManager, key: str) -> None:
+    def __init__(self, manager: DynamicLightingManager, key: str) -> None:
         """Initialize the profile entity."""
         self._manager = manager
         self._attr_unique_id = f"{manager.entry_id}_{key}"

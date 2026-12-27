@@ -2,7 +2,7 @@
   "config": {
     "step": {
       "user": {
-        "title": "Opret adaptiv belysningsprofil",
+        "title": "Opret dynamisk belysningsprofil",
         "description": "Navngiv denne belysningsprofil og vælg de lys, områder, etager eller etiketter, der skal styres.",
         "data": {
           "name": "Profilnavn",
@@ -28,7 +28,7 @@
         }
       },
       "reconfigure": {
-        "title": "Omkonfigurér adaptiv belysningsprofil",
+        "title": "Omkonfigurér dynamisk belysningsprofil",
         "description": "Opdatér profilnavn og mållys uden at genskabe entiteter.",
         "data": {
           "name": "Profilnavn",
@@ -52,7 +52,7 @@
   "options": {
     "step": {
       "init": {
-        "title": "Konfigurér adaptiv belysningsprofil",
+        "title": "Konfigurér dynamisk belysningsprofil",
         "description": "Vælg en sektion at konfigurere.",
         "menu_options": {
           "targets_quirks": "Mållys og hardware-tilpasninger",
@@ -280,12 +280,12 @@
   },
   "services": {
     "apply": {
-      "name": "Anvend adaptiv belysning",
+      "name": "Anvend dynamisk belysning",
       "description": "Tilpas øjeblikkeligt aktive styrede lys for én eller alle profiler.",
       "fields": {
         "config_entry_id": {
           "name": "Profil",
-          "description": "Valgfri adaptiv belysningsprofil. Udelad for at anvende på alle profiler."
+          "description": "Valgfri dynamisk belysningsprofil. Udelad for at anvende på alle profiler."
         },
         "entity_id": {
           "name": "Lys",
@@ -315,7 +315,7 @@
       "fields": {
         "config_entry_id": {
           "name": "Profil",
-          "description": "Valgfri adaptiv belysningsprofil at rydde."
+          "description": "Valgfri dynamisk belysningsprofil at rydde."
         },
         "entity_id": {
           "name": "Lys",
@@ -333,7 +333,7 @@
       "fields": {
         "config_entry_id": {
           "name": "Profil",
-          "description": "Valgfri adaptiv belysningsprofil."
+          "description": "Valgfri dynamisk belysningsprofil."
         },
         "entity_id": {
           "name": "Lys",
@@ -352,13 +352,13 @@
   },
   "exceptions": {
     "no_profiles_loaded": {
-      "message": "Ingen MJ Adaptive Lighting-profiler er indlæst i øjeblikket."
+      "message": "Ingen Dynamic Lighting-profiler er indlæst i øjeblikket."
     },
     "profile_not_found": {
-      "message": "MJ Adaptive Lighting-profilen '{config_entry_id}' blev ikke fundet."
+      "message": "Dynamic Lighting-profilen '{config_entry_id}' blev ikke fundet."
     },
     "no_managed_lights": {
-      "message": "Ingen af de angivne lysentiteter styres af MJ Adaptive Lighting: {entities}."
+      "message": "Ingen af de angivne lysentiteter styres af Dynamic Lighting: {entities}."
     },
     "missing_manual_control_flag": {
       "message": "Angiv mindst én af 'brightness' eller 'color' ved kald til set_manual_control."

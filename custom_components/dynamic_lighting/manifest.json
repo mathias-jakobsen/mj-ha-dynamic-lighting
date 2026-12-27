@@ -1,0 +1,19 @@
+{
+  "domain": "dynamic_lighting",
+  "name": "Dynamic Lighting",
+  "codeowners": [
+    "@mathias-jakobsen"
+  ],
+  "config_flow": true,
+  "dependencies": [
+    "light",
+    "sun"
+  ],
+  "documentation": "https://github.com/mathias-jakobsen/mj-ha-dynamic-lighting",
+  "integration_type": "service",
+  "iot_class": "local_push",
+  "issue_tracker": "https://github.com/mathias-jakobsen/mj-ha-dynamic-lighting/issues",
+  "quality_scale": "platinum",
+  "requirements": [],
+  "version": "2.0.0"
+}

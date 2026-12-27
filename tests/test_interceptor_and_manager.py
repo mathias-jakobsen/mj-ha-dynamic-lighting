@@ -20,19 +20,19 @@ from tests.ha_stubs import (
 
 install_ha_stubs()
 
-from custom_components.mj_adaptive_lighting.const import (  # noqa: E402
+from custom_components.dynamic_lighting.const import (  # noqa: E402
     DOMAIN,
     SERVICE_APPLY,
     SERVICE_RESET_MANUAL_CONTROL,
     SERVICE_SET_MANUAL_CONTROL,
     SLEEP_RGB_COLOR,
 )
-from custom_components.mj_adaptive_lighting.interceptor import get_hub  # noqa: E402
-from custom_components.mj_adaptive_lighting.manager import (  # noqa: E402
-    AdaptiveLightingConfig,
-    AdaptiveLightingManager,
+from custom_components.dynamic_lighting.interceptor import get_hub  # noqa: E402
+from custom_components.dynamic_lighting.manager import (  # noqa: E402
+    DynamicLightingConfig,
+    DynamicLightingManager,
 )
-from custom_components.mj_adaptive_lighting.services import (  # noqa: E402
+from custom_components.dynamic_lighting.services import (  # noqa: E402
     async_register_services,
 )
 
@@ -145,7 +145,7 @@ class TestInterceptorAndManager(unittest.IsolatedAsyncioTestCase):
         self.hass.states.async_set("zone.home", "0", fire_event=False)
 
         self.hub = get_hub(self.hass)
-        self.config = AdaptiveLightingConfig(
+        self.config = DynamicLightingConfig(
             name="House",
             target={"label_id": ["adaptive"]},
             split_target={"label_id": ["split"]},
@@ -173,7 +173,7 @@ class TestInterceptorAndManager(unittest.IsolatedAsyncioTestCase):
             adaptation_transition_seconds=60.0,
             off_clear_delay_seconds=2.0,
         )
-        self.manager = AdaptiveLightingManager(
+        self.manager = DynamicLightingManager(
             self.hass, "entry_house", self.config, self.hub
         )
         await self.manager.async_start()
@@ -525,7 +525,7 @@ class TestInterceptorAndManager(unittest.IsolatedAsyncioTestCase):
             fire_event=False,
         )
 
-        self.manager = AdaptiveLightingManager(
+        self.manager = DynamicLightingManager(
             self.hass, "entry_house", self.config, self.hub
         )
         await self.manager.async_start()
@@ -722,7 +722,7 @@ class TestInterceptorAndManager(unittest.IsolatedAsyncioTestCase):
             "light", "turn_on", _ha_2026_orig_turn_on, schema=_ha_2026_turn_on_schema
         )
 
-        self.manager = AdaptiveLightingManager(
+        self.manager = DynamicLightingManager(
             self.hass, "entry_house", self.config, self.hub
         )
         await self.manager.async_start()

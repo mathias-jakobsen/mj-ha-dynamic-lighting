@@ -2,7 +2,7 @@
   "config": {
     "step": {
       "user": {
-        "title": "Create adaptive lighting profile",
+        "title": "Create dynamic lighting profile",
         "description": "Name this lighting profile and select the target lights, areas, floors, or labels to manage.",
         "data": {
           "name": "Profile name",
@@ -28,7 +28,7 @@
         }
       },
       "reconfigure": {
-        "title": "Reconfigure adaptive lighting profile",
+        "title": "Reconfigure dynamic lighting profile",
         "description": "Update the profile name and target lights without recreating entities.",
         "data": {
           "name": "Profile name",
@@ -52,7 +52,7 @@
   "options": {
     "step": {
       "init": {
-        "title": "Configure adaptive lighting profile",
+        "title": "Configure dynamic lighting profile",
         "description": "Select a settings section to configure.",
         "menu_options": {
           "targets_quirks": "Targets and hardware quirks",
@@ -280,12 +280,12 @@
   },
   "services": {
     "apply": {
-      "name": "Apply adaptive lighting",
+      "name": "Apply dynamic lighting",
       "description": "Immediately adapt active managed lights for one or all profiles.",
       "fields": {
         "config_entry_id": {
           "name": "Profile",
-          "description": "Optional adaptive lighting profile to apply. Omit to apply to all profiles."
+          "description": "Optional dynamic lighting profile to apply. Omit to apply to all profiles."
         },
         "entity_id": {
           "name": "Lights",
@@ -315,7 +315,7 @@
       "fields": {
         "config_entry_id": {
           "name": "Profile",
-          "description": "Optional adaptive lighting profile to clear."
+          "description": "Optional dynamic lighting profile to clear."
         },
         "entity_id": {
           "name": "Lights",
@@ -333,7 +333,7 @@
       "fields": {
         "config_entry_id": {
           "name": "Profile",
-          "description": "Optional adaptive lighting profile to target."
+          "description": "Optional dynamic lighting profile to target."
         },
         "entity_id": {
           "name": "Lights",
@@ -352,13 +352,13 @@
   },
   "exceptions": {
     "no_profiles_loaded": {
-      "message": "No MJ Adaptive Lighting profiles are currently loaded."
+      "message": "No Dynamic Lighting profiles are currently loaded."
     },
     "profile_not_found": {
-      "message": "MJ Adaptive Lighting profile '{config_entry_id}' was not found."
+      "message": "Dynamic Lighting profile '{config_entry_id}' was not found."
     },
     "no_managed_lights": {
-      "message": "None of the specified light entities are managed by MJ Adaptive Lighting: {entities}."
+      "message": "None of the specified light entities are managed by Dynamic Lighting: {entities}."
     },
     "missing_manual_control_flag": {
       "message": "Specify at least one of 'brightness' or 'color' when calling set_manual_control."

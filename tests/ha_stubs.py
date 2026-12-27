@@ -97,7 +97,7 @@ class StubConfigEntry:
     """Minimal ConfigEntry stub with live options persistence."""
 
     entry_id: str
-    title: str = "Adaptive lighting"
+    title: str = "Dynamic lighting"
     data: dict[str, Any] = field(default_factory=dict)
     options: dict[str, Any] = field(default_factory=dict)
     unique_id: str | None = None

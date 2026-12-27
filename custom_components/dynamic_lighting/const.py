@@ -1,11 +1,11 @@
-"""Constants for the MJ Adaptive Lighting integration."""
+"""Constants for the Dynamic Lighting integration."""
 
 from __future__ import annotations
 
 from homeassistant.const import Platform
 
-DOMAIN = "mj_adaptive_lighting"
-INTEGRATION_NAME = "MJ Adaptive Lighting"
+DOMAIN = "dynamic_lighting"
+INTEGRATION_NAME = "Dynamic Lighting"
 
 PLATFORMS: list[Platform] = [
     Platform.SWITCH,
@@ -126,7 +126,7 @@ MANUAL_OVERRIDE_POLICIES = [
 ]
 
 # Defaults
-DEFAULT_NAME = "Adaptive lighting"
+DEFAULT_NAME = "Dynamic lighting"
 DEFAULT_EXCLUDE_HIDDEN = True
 DEFAULT_SPLIT_DELAY_MS = 50
 DEFAULT_INTERCEPT_TURN_ON = True

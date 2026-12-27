@@ -138,7 +138,7 @@ from .const import (
     TRANSITION_GRACE_SECONDS,
     UNAVAILABLE_STATES,
 )
-from .interceptor import AdaptiveLightingHub
+from .interceptor import DynamicLightingHub
 from .targets import ResolvedTargets, TARGET_KEYS, resolve_profile_targets
 
 _LOGGER = logging.getLogger(__name__)
@@ -194,8 +194,8 @@ def _payload_batch_key(payload: Mapping[str, Any]) -> tuple[Any, ...]:
 
 
 @dataclass(frozen=True, slots=True)
-class AdaptiveLightingConfig:
-    """Complete immutable configuration for a single adaptive lighting profile."""
+class DynamicLightingConfig:
+    """Complete immutable configuration for a single dynamic lighting profile."""
 
     name: str = DEFAULT_NAME
     target: dict[str, Any] = field(default_factory=dict)
@@ -252,8 +252,8 @@ class AdaptiveLightingConfig:
     @classmethod
     def from_mappings(
         cls, data: Mapping[str, Any], options: Mapping[str, Any]
-    ) -> AdaptiveLightingConfig:
-        """Build AdaptiveLightingConfig by merging ConfigEntry data and options."""
+    ) -> DynamicLightingConfig:
+        """Build DynamicLightingConfig by merging ConfigEntry data and options."""
         merged: dict[str, Any] = {**data, **options}
         return cls(
             name=str(merged.get(CONF_NAME, DEFAULT_NAME)).strip() or DEFAULT_NAME,
@@ -514,15 +514,15 @@ def _current_light_values(
     return (brightness_pct, kelvin, is_active_rgb)
 
 
-class AdaptiveLightingManager:
+class DynamicLightingManager:
     """Manages circadian calculation, interception, overrides, batching, and entities for a profile."""
 
     def __init__(
         self,
         hass: HomeAssistant,
         entry_id: str,
-        config: AdaptiveLightingConfig,
-        hub: AdaptiveLightingHub,
+        config: DynamicLightingConfig,
+        hub: DynamicLightingHub,
         entry: ConfigEntry | None = None,
     ) -> None:
         """Initialize the profile manager."""
@@ -864,7 +864,7 @@ class AdaptiveLightingManager:
         self._background_tasks.clear()
         self.hub.unregister_manager(self.entry_id)
 
-    def update_config(self, new_config: AdaptiveLightingConfig) -> None:
+    def update_config(self, new_config: DynamicLightingConfig) -> None:
         """Apply updated options/reconfigure settings live without losing overrides."""
         interval_changed = (
             new_config.update_interval_seconds != self.config.update_interval_seconds
@@ -892,7 +892,7 @@ class AdaptiveLightingManager:
                 self._entry, options=updated_options
             )
             # Update config immediately in case update listener runs asynchronously
-            new_config = AdaptiveLightingConfig.from_mappings(
+            new_config = DynamicLightingConfig.from_mappings(
                 self._entry.data, updated_options
             )
             self.update_config(new_config)
@@ -902,7 +902,7 @@ class AdaptiveLightingManager:
                 for field_name in self.config.__dataclass_fields__
             }
             current_dict[option_key] = value
-            self.update_config(AdaptiveLightingConfig.from_mappings(current_dict, {}))
+            self.update_config(DynamicLightingConfig.from_mappings(current_dict, {}))
 
         if apply_now and self.enabled and not self._paused:
             fast_transition = min(self.config.adaptation_transition_seconds, 1.0)

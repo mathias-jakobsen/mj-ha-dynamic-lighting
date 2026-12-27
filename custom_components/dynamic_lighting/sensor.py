@@ -1,4 +1,4 @@
-"""Sensor platform for MJ Adaptive Lighting."""
+"""Sensor platform for Dynamic Lighting."""
 
 from __future__ import annotations
 
@@ -9,39 +9,39 @@ from homeassistant.const import EntityCategory, PERCENTAGE
 from homeassistant.core import HomeAssistant
 from homeassistant.helpers.entity_platform import AddEntitiesCallback
 
-from . import AdaptiveLightingConfigEntry
+from . import DynamicLightingConfigEntry
 from .const import SENSOR_KELVIN_ROUNDING_STEP
-from .entity import AdaptiveLightingEntity
-from .manager import AdaptiveLightingManager
+from .entity import DynamicLightingEntity
+from .manager import DynamicLightingManager
 
 PARALLEL_UPDATES = 0
 
 
 async def async_setup_entry(
     hass: HomeAssistant,
-    entry: AdaptiveLightingConfigEntry,
+    entry: DynamicLightingConfigEntry,
     async_add_entities: AddEntitiesCallback,
 ) -> None:
-    """Set up MJ Adaptive Lighting sensor entities for a profile."""
+    """Set up Dynamic Lighting sensor entities for a profile."""
     manager = entry.runtime_data
     async_add_entities(
         [
-            AdaptiveLightingColorTempSensor(manager),
-            AdaptiveLightingBrightnessSensor(manager),
-            AdaptiveLightingProgressSensor(manager),
-            AdaptiveLightingManualOverridesSensor(manager),
+            DynamicLightingColorTempSensor(manager),
+            DynamicLightingBrightnessSensor(manager),
+            DynamicLightingProgressSensor(manager),
+            DynamicLightingManualOverridesSensor(manager),
         ]
     )
 
 
-class AdaptiveLightingColorTempSensor(AdaptiveLightingEntity, SensorEntity):
+class DynamicLightingColorTempSensor(DynamicLightingEntity, SensorEntity):
     """Current circadian target color temperature in Kelvin (rounded to 5 K steps)."""
 
     _attr_icon = "mdi:thermometer-lines"
     _attr_native_unit_of_measurement = "K"
     _attr_state_class = SensorStateClass.MEASUREMENT
 
-    def __init__(self, manager: AdaptiveLightingManager) -> None:
+    def __init__(self, manager: DynamicLightingManager) -> None:
         """Initialize the color temperature sensor."""
         super().__init__(manager, "color_temperature")
 
@@ -63,14 +63,14 @@ class AdaptiveLightingColorTempSensor(AdaptiveLightingEntity, SensorEntity):
         }
 
 
-class AdaptiveLightingBrightnessSensor(AdaptiveLightingEntity, SensorEntity):
+class DynamicLightingBrightnessSensor(DynamicLightingEntity, SensorEntity):
     """Current circadian target brightness percentage."""
 
     _attr_icon = "mdi:brightness-6"
     _attr_native_unit_of_measurement = PERCENTAGE
     _attr_state_class = SensorStateClass.MEASUREMENT
 
-    def __init__(self, manager: AdaptiveLightingManager) -> None:
+    def __init__(self, manager: DynamicLightingManager) -> None:
         """Initialize the target brightness sensor."""
         super().__init__(manager, "brightness")
 
@@ -85,7 +85,7 @@ class AdaptiveLightingBrightnessSensor(AdaptiveLightingEntity, SensorEntity):
         return {"brightness_255": self._manager.snapshot.brightness_255}
 
 
-class AdaptiveLightingProgressSensor(AdaptiveLightingEntity, SensorEntity):
+class DynamicLightingProgressSensor(DynamicLightingEntity, SensorEntity):
     """Current circadian curve progress percentage (integer 0..100%)."""
 
     _attr_icon = "mdi:chart-bell-curve"
@@ -93,7 +93,7 @@ class AdaptiveLightingProgressSensor(AdaptiveLightingEntity, SensorEntity):
     _attr_state_class = SensorStateClass.MEASUREMENT
     _attr_entity_category = EntityCategory.DIAGNOSTIC
 
-    def __init__(self, manager: AdaptiveLightingManager) -> None:
+    def __init__(self, manager: DynamicLightingManager) -> None:
         """Initialize the circadian progress sensor."""
         super().__init__(manager, "circadian_progress")
 
@@ -103,14 +103,14 @@ class AdaptiveLightingProgressSensor(AdaptiveLightingEntity, SensorEntity):
         return int(round(self._manager.snapshot.progress_factor * 100.0))
 
 
-class AdaptiveLightingManualOverridesSensor(AdaptiveLightingEntity, SensorEntity):
+class DynamicLightingManualOverridesSensor(DynamicLightingEntity, SensorEntity):
     """Count and per-light map of currently overridden lights."""
 
     _attr_icon = "mdi:hand-back-right-outline"
     _attr_state_class = SensorStateClass.MEASUREMENT
     _attr_entity_category = EntityCategory.DIAGNOSTIC
 
-    def __init__(self, manager: AdaptiveLightingManager) -> None:
+    def __init__(self, manager: DynamicLightingManager) -> None:
         """Initialize the manual overrides diagnostic sensor."""
         super().__init__(manager, "manual_overrides")
 

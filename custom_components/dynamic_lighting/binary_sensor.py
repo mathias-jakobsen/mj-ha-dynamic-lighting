@@ -1,4 +1,4 @@
-"""Binary sensor platform for MJ Adaptive Lighting."""
+"""Binary sensor platform for Dynamic Lighting."""
 
 from __future__ import annotations
 
@@ -9,30 +9,30 @@ from homeassistant.const import EntityCategory
 from homeassistant.core import HomeAssistant
 from homeassistant.helpers.entity_platform import AddEntitiesCallback
 
-from . import AdaptiveLightingConfigEntry
-from .entity import AdaptiveLightingEntity
-from .manager import AdaptiveLightingManager
+from . import DynamicLightingConfigEntry
+from .entity import DynamicLightingEntity
+from .manager import DynamicLightingManager
 
 PARALLEL_UPDATES = 0
 
 
 async def async_setup_entry(
     hass: HomeAssistant,
-    entry: AdaptiveLightingConfigEntry,
+    entry: DynamicLightingConfigEntry,
     async_add_entities: AddEntitiesCallback,
 ) -> None:
-    """Set up MJ Adaptive Lighting binary sensor entities for a profile."""
+    """Set up Dynamic Lighting binary sensor entities for a profile."""
     manager = entry.runtime_data
-    async_add_entities([AdaptiveLightingPausedBinarySensor(manager)])
+    async_add_entities([DynamicLightingPausedBinarySensor(manager)])
 
 
-class AdaptiveLightingPausedBinarySensor(AdaptiveLightingEntity, BinarySensorEntity):
+class DynamicLightingPausedBinarySensor(DynamicLightingEntity, BinarySensorEntity):
     """Indicates whether this profile is currently paused by its bound pause entity."""
 
     _attr_icon = "mdi:pause-circle-outline"
     _attr_entity_category = EntityCategory.DIAGNOSTIC
 
-    def __init__(self, manager: AdaptiveLightingManager) -> None:
+    def __init__(self, manager: DynamicLightingManager) -> None:
         """Initialize the paused binary sensor."""
         super().__init__(manager, "paused")
 

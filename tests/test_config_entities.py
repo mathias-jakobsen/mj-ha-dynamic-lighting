@@ -16,8 +16,8 @@ from tests.ha_stubs import (
 
 install_ha_stubs()
 
-from custom_components.mj_adaptive_lighting.circadian import CircadianSnapshot  # noqa: E402
-from custom_components.mj_adaptive_lighting.const import (  # noqa: E402
+from custom_components.dynamic_lighting.circadian import CircadianSnapshot  # noqa: E402
+from custom_components.dynamic_lighting.const import (  # noqa: E402
     CONF_CALCULATION_MODE,
     CONF_CURVE_SHAPE,
     CONF_MAX_KELVIN,
@@ -25,29 +25,29 @@ from custom_components.mj_adaptive_lighting.const import (  # noqa: E402
     CONF_TIME_MORNING_START,
     CONF_TURN_ON_TRANSITION_SECONDS,
 )
-from custom_components.mj_adaptive_lighting.interceptor import get_hub  # noqa: E402
-from custom_components.mj_adaptive_lighting.manager import (  # noqa: E402
-    AdaptiveLightingConfig,
-    AdaptiveLightingManager,
+from custom_components.dynamic_lighting.interceptor import get_hub  # noqa: E402
+from custom_components.dynamic_lighting.manager import (  # noqa: E402
+    DynamicLightingConfig,
+    DynamicLightingManager,
 )
-from custom_components.mj_adaptive_lighting.number import (  # noqa: E402
-    AdaptiveLightingConfigNumber,
+from custom_components.dynamic_lighting.number import (  # noqa: E402
+    DynamicLightingConfigNumber,
     NUMBER_SPECS,
 )
-from custom_components.mj_adaptive_lighting.select import (  # noqa: E402
-    AdaptiveLightingConfigSelect,
+from custom_components.dynamic_lighting.select import (  # noqa: E402
+    DynamicLightingConfigSelect,
     SELECT_SPECS,
 )
-from custom_components.mj_adaptive_lighting.sensor import (  # noqa: E402
-    AdaptiveLightingColorTempSensor,
-    AdaptiveLightingManualOverridesSensor,
-    AdaptiveLightingProgressSensor,
+from custom_components.dynamic_lighting.sensor import (  # noqa: E402
+    DynamicLightingColorTempSensor,
+    DynamicLightingManualOverridesSensor,
+    DynamicLightingProgressSensor,
 )
-from custom_components.mj_adaptive_lighting.switch import (  # noqa: E402
-    AdaptiveLightingEnabledSwitch,
+from custom_components.dynamic_lighting.switch import (  # noqa: E402
+    DynamicLightingEnabledSwitch,
 )
-from custom_components.mj_adaptive_lighting.time import (  # noqa: E402
-    AdaptiveLightingConfigTime,
+from custom_components.dynamic_lighting.time import (  # noqa: E402
+    DynamicLightingConfigTime,
     TIME_SPECS,
 )
 
@@ -71,8 +71,8 @@ class TestConfigEntitiesAndSensors(unittest.IsolatedAsyncioTestCase):
             },
         )
         self.hub = get_hub(self.hass)
-        config = AdaptiveLightingConfig.from_mappings(self.entry.data, self.entry.options)
-        self.manager = AdaptiveLightingManager(
+        config = DynamicLightingConfig.from_mappings(self.entry.data, self.entry.options)
+        self.manager = DynamicLightingManager(
             self.hass,
             self.entry.entry_id,
             config,
@@ -88,7 +88,7 @@ class TestConfigEntitiesAndSensors(unittest.IsolatedAsyncioTestCase):
     async def test_number_entities_persist_live_and_validate_bounds(self) -> None:
         self.assertEqual(len(NUMBER_SPECS), 8)
         entities = {
-            spec.key: AdaptiveLightingConfigNumber(self.manager, spec)
+            spec.key: DynamicLightingConfigNumber(self.manager, spec)
             for spec in NUMBER_SPECS
         }
 
@@ -128,7 +128,7 @@ class TestConfigEntitiesAndSensors(unittest.IsolatedAsyncioTestCase):
     async def test_select_entities_persist_mode_and_curve_live(self) -> None:
         self.assertEqual(len(SELECT_SPECS), 2)
         entities = {
-            spec.key: AdaptiveLightingConfigSelect(self.manager, spec)
+            spec.key: DynamicLightingConfigSelect(self.manager, spec)
             for spec in SELECT_SPECS
         }
         self.assertEqual(entities["calculation_mode"].current_option, "time")
@@ -145,7 +145,7 @@ class TestConfigEntitiesAndSensors(unittest.IsolatedAsyncioTestCase):
     async def test_time_entities_persist_hh_mm_ss_live(self) -> None:
         self.assertEqual(len(TIME_SPECS), 5)
         entities = {
-            spec.key: AdaptiveLightingConfigTime(self.manager, spec)
+            spec.key: DynamicLightingConfigTime(self.manager, spec)
             for spec in TIME_SPECS
         }
         self.assertEqual(entities["time_morning_start"].native_value, time(6, 0, 0))
@@ -157,7 +157,7 @@ class TestConfigEntitiesAndSensors(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(entities["time_morning_start"].native_value, time(5, 45, 0))
 
     async def test_main_entity_switch_and_fast_live_config_transition(self) -> None:
-        main_sw = AdaptiveLightingEnabledSwitch(self.manager)
+        main_sw = DynamicLightingEnabledSwitch(self.manager)
         self.assertIsNone(main_sw._attr_name)
         self.assertIsNone(main_sw._attr_translation_key)
         self.assertTrue(main_sw._attr_has_entity_name)
@@ -186,7 +186,7 @@ class TestConfigEntitiesAndSensors(unittest.IsolatedAsyncioTestCase):
         self.manager.refresh_targets()
 
         # Default adaptation_transition_seconds is 60.0, but live CONFIG edit uses <= 1.0s
-        max_k_ent = AdaptiveLightingConfigNumber(
+        max_k_ent = DynamicLightingConfigNumber(
             self.manager,
             next(s for s in NUMBER_SPECS if s.key == "max_kelvin"),
         )
@@ -220,15 +220,15 @@ class TestConfigEntitiesAndSensors(unittest.IsolatedAsyncioTestCase):
             is_sleep_rgb_active=False,
         )
 
-        ct_sensor = AdaptiveLightingColorTempSensor(self.manager)
+        ct_sensor = DynamicLightingColorTempSensor(self.manager)
         self.assertEqual(ct_sensor.native_value, 3425)
         self.assertEqual(ct_sensor.extra_state_attributes["exact_kelvin"], 3423)
 
-        prog_sensor = AdaptiveLightingProgressSensor(self.manager)
+        prog_sensor = DynamicLightingProgressSensor(self.manager)
         self.assertEqual(prog_sensor.native_value, 68)
         self.assertIsInstance(prog_sensor.native_value, int)
 
-        ov_sensor = AdaptiveLightingManualOverridesSensor(self.manager)
+        ov_sensor = DynamicLightingManualOverridesSensor(self.manager)
         self.assertEqual(
             ov_sensor.extra_state_attributes["hardware_groups"],
             ["light.kitchen_spots"],

@@ -1,4 +1,4 @@
-"""Time schedule configuration platform for MJ Adaptive Lighting."""
+"""Time schedule configuration platform for Dynamic Lighting."""
 
 from __future__ import annotations
 
@@ -10,7 +10,7 @@ from homeassistant.const import EntityCategory
 from homeassistant.core import HomeAssistant
 from homeassistant.helpers.entity_platform import AddEntitiesCallback
 
-from . import AdaptiveLightingConfigEntry
+from . import DynamicLightingConfigEntry
 from .circadian import parse_time_string
 from .const import (
     CONF_TIME_EVENING_END,
@@ -19,8 +19,8 @@ from .const import (
     CONF_TIME_PEAK_START,
     CONF_WINTER_HOLD_UNTIL,
 )
-from .entity import AdaptiveLightingEntity
-from .manager import AdaptiveLightingManager
+from .entity import DynamicLightingEntity
+from .manager import DynamicLightingManager
 
 PARALLEL_UPDATES = 0
 
@@ -77,22 +77,22 @@ TIME_SPECS: tuple[_TimeSpec, ...] = (
 
 async def async_setup_entry(
     hass: HomeAssistant,
-    entry: AdaptiveLightingConfigEntry,
+    entry: DynamicLightingConfigEntry,
     async_add_entities: AddEntitiesCallback,
 ) -> None:
-    """Set up MJ Adaptive Lighting circadian time entities."""
+    """Set up Dynamic Lighting circadian time entities."""
     manager = entry.runtime_data
     async_add_entities(
-        [AdaptiveLightingConfigTime(manager, spec) for spec in TIME_SPECS]
+        [DynamicLightingConfigTime(manager, spec) for spec in TIME_SPECS]
     )
 
 
-class AdaptiveLightingConfigTime(AdaptiveLightingEntity, TimeEntity):
+class DynamicLightingConfigTime(DynamicLightingEntity, TimeEntity):
     """Live-editable circadian schedule time entity."""
 
     _attr_entity_category = EntityCategory.CONFIG
 
-    def __init__(self, manager: AdaptiveLightingManager, spec: _TimeSpec) -> None:
+    def __init__(self, manager: DynamicLightingManager, spec: _TimeSpec) -> None:
         """Initialize the schedule time entity."""
         super().__init__(manager, spec.key)
         self._spec = spec

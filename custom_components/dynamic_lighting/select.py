@@ -1,4 +1,4 @@
-"""Select configuration platform for MJ Adaptive Lighting."""
+"""Select configuration platform for Dynamic Lighting."""
 
 from __future__ import annotations
 
@@ -9,15 +9,15 @@ from homeassistant.const import EntityCategory
 from homeassistant.core import HomeAssistant
 from homeassistant.helpers.entity_platform import AddEntitiesCallback
 
-from . import AdaptiveLightingConfigEntry
+from . import DynamicLightingConfigEntry
 from .const import (
     CALCULATION_MODES,
     CONF_CALCULATION_MODE,
     CONF_CURVE_SHAPE,
     CURVE_SHAPES,
 )
-from .entity import AdaptiveLightingEntity
-from .manager import AdaptiveLightingManager
+from .entity import DynamicLightingEntity
+from .manager import DynamicLightingManager
 
 PARALLEL_UPDATES = 0
 
@@ -53,22 +53,22 @@ SELECT_SPECS: tuple[_SelectSpec, ...] = (
 
 async def async_setup_entry(
     hass: HomeAssistant,
-    entry: AdaptiveLightingConfigEntry,
+    entry: DynamicLightingConfigEntry,
     async_add_entities: AddEntitiesCallback,
 ) -> None:
-    """Set up MJ Adaptive Lighting configuration select entities."""
+    """Set up Dynamic Lighting configuration select entities."""
     manager = entry.runtime_data
     async_add_entities(
-        [AdaptiveLightingConfigSelect(manager, spec) for spec in SELECT_SPECS]
+        [DynamicLightingConfigSelect(manager, spec) for spec in SELECT_SPECS]
     )
 
 
-class AdaptiveLightingConfigSelect(AdaptiveLightingEntity, SelectEntity):
+class DynamicLightingConfigSelect(DynamicLightingEntity, SelectEntity):
     """Live-editable circadian mode or curve shape selector entity."""
 
     _attr_entity_category = EntityCategory.CONFIG
 
-    def __init__(self, manager: AdaptiveLightingManager, spec: _SelectSpec) -> None:
+    def __init__(self, manager: DynamicLightingManager, spec: _SelectSpec) -> None:
         """Initialize the configuration select entity."""
         super().__init__(manager, spec.key)
         self._spec = spec

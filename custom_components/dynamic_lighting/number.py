@@ -1,4 +1,4 @@
-"""Number configuration platform for MJ Adaptive Lighting."""
+"""Number configuration platform for Dynamic Lighting."""
 
 from __future__ import annotations
 
@@ -10,7 +10,7 @@ from homeassistant.core import HomeAssistant
 from homeassistant.exceptions import ServiceValidationError
 from homeassistant.helpers.entity_platform import AddEntitiesCallback
 
-from . import AdaptiveLightingConfigEntry
+from . import DynamicLightingConfigEntry
 from .const import (
     CONF_ADAPTATION_TRANSITION_SECONDS,
     CONF_MAX_BRIGHTNESS_PCT,
@@ -22,8 +22,8 @@ from .const import (
     CONF_TURN_ON_TRANSITION_SECONDS,
     DOMAIN,
 )
-from .entity import AdaptiveLightingEntity
-from .manager import AdaptiveLightingManager
+from .entity import DynamicLightingEntity
+from .manager import DynamicLightingManager
 
 PARALLEL_UPDATES = 0
 
@@ -134,23 +134,23 @@ NUMBER_SPECS: tuple[_NumberSpec, ...] = (
 
 async def async_setup_entry(
     hass: HomeAssistant,
-    entry: AdaptiveLightingConfigEntry,
+    entry: DynamicLightingConfigEntry,
     async_add_entities: AddEntitiesCallback,
 ) -> None:
-    """Set up MJ Adaptive Lighting configuration number entities."""
+    """Set up Dynamic Lighting configuration number entities."""
     manager = entry.runtime_data
     async_add_entities(
-        [AdaptiveLightingConfigNumber(manager, spec) for spec in NUMBER_SPECS]
+        [DynamicLightingConfigNumber(manager, spec) for spec in NUMBER_SPECS]
     )
 
 
-class AdaptiveLightingConfigNumber(AdaptiveLightingEntity, NumberEntity):
+class DynamicLightingConfigNumber(DynamicLightingEntity, NumberEntity):
     """Live-editable circadian configuration number entity."""
 
     _attr_entity_category = EntityCategory.CONFIG
     _attr_mode = NumberMode.SLIDER
 
-    def __init__(self, manager: AdaptiveLightingManager, spec: _NumberSpec) -> None:
+    def __init__(self, manager: DynamicLightingManager, spec: _NumberSpec) -> None:
         """Initialize the configuration number entity."""
         super().__init__(manager, spec.key)
         self._spec = spec

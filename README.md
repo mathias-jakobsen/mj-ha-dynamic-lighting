@@ -1,6 +1,6 @@
-# MJ Adaptive Lighting
+# Dynamic Lighting
 
-Circadian adaptive lighting custom integration for Home Assistant featuring zero-flash turn-on interception, smart hardware multicast group intelligence, dynamic payload batching, live configuration entities, RGB sleep mode, hardware quirk support, and per-light manual override tracking.
+Circadian dynamic lighting custom integration for Home Assistant featuring zero-flash turn-on interception, smart hardware multicast group intelligence, dynamic payload batching, live configuration entities, RGB sleep mode, hardware quirk support, and per-light manual override tracking.
 
 ## Features
 
@@ -31,17 +31,17 @@ Works with any Home Assistant `light` entity across ZHA, Zigbee2MQTT, Matter, Hu
 ### HACS (recommended)
 
 1. Open HACS in Home Assistant.
-2. Add `https://github.com/mathias-jakobsen/mj-ha-adaptive-lighting` as a custom repository of type **Integration**.
-3. Install **MJ Adaptive Lighting** and restart Home Assistant.
+2. Add `https://github.com/mathias-jakobsen/mj-ha-dynamic-lighting` as a custom repository of type **Integration**.
+3. Install **Dynamic Lighting** and restart Home Assistant.
 
 ### Manual installation
 
-1. Copy `custom_components/mj_adaptive_lighting/` into your Home Assistant `config/custom_components/` directory.
+1. Copy `custom_components/dynamic_lighting/` into your Home Assistant `config/custom_components/` directory.
 2. Restart Home Assistant.
 
 ## Configuration
 
-1. Go to **Settings -> Devices & services -> Add integration** and search for **MJ Adaptive Lighting**.
+1. Go to **Settings -> Devices & services -> Add integration** and search for **Dynamic Lighting**.
 2. **Step 1 (Profile and targets)**: Enter a unique profile name and select target lights, areas, floors, or labels along with optional exclusions and hidden entity filtering.
 3. **Step 2 (Schedule and curve)**: Choose the initial calculation mode, curve shape, minimum/maximum Kelvin, minimum/maximum brightness, and time schedule.
 4. Adjust live curve, Kelvin, brightness, sleep Kelvin/brightness, transition durations, and schedule times directly from the device's **Configuration** entities (usable in dashboards and automations with instant live persistence).
@@ -86,32 +86,32 @@ Works with any Home Assistant `light` entity across ZHA, Zigbee2MQTT, Matter, Hu
 
 ## Actions
 
-### `mj_adaptive_lighting.apply`
+### `dynamic_lighting.apply`
 Immediately adapt active managed lights for one or all profiles.
 
 ```yaml
-action: mj_adaptive_lighting.apply
+action: dynamic_lighting.apply
 data:
   reset_overrides: true
   transition: 2
 ```
 
-### `mj_adaptive_lighting.reset_manual_control`
+### `dynamic_lighting.reset_manual_control`
 Clear manual overrides for specific lights or an entire profile and optionally re-adapt immediately.
 
 ```yaml
-action: mj_adaptive_lighting.reset_manual_control
+action: dynamic_lighting.reset_manual_control
 data:
   entity_id:
     - light.living_room_lamp
   apply_after_reset: true
 ```
 
-### `mj_adaptive_lighting.set_manual_control`
+### `dynamic_lighting.set_manual_control`
 Programmatically lock or unlock brightness and/or color adaptation for specific lights.
 
 ```yaml
-action: mj_adaptive_lighting.set_manual_control
+action: dynamic_lighting.set_manual_control
 data:
   entity_id:
     - light.living_room_lamp
@@ -121,7 +121,7 @@ data:
 
 ## Data updates
 
-MJ Adaptive Lighting operates entirely locally (`local_push`) with zero cloud calls:
+Dynamic Lighting operates entirely locally (`local_push`) with zero cloud calls:
 - Target lights adapt synchronously on intercepted `light.turn_on` / `light.toggle` calls or immediately on external `off` -> `on` state changes.
 - Periodic curve updates run on the configured interval (default 60 seconds), batch identical payloads into single service calls, and only send commands when a light deviates by more than 1 % brightness or 25 K.
 - Target lists are cached in memory, refreshed automatically on Home Assistant entity, device, and area registry updates, and synchronized once Home Assistant finishes starting.
@@ -140,5 +140,5 @@ MJ Adaptive Lighting operates entirely locally (`local_push`) with zero cloud ca
 
 ## Removal
 
-1. Go to **Settings -> Devices & services -> MJ Adaptive Lighting** and delete each configured profile entry (this automatically restores original Home Assistant light services).
-2. Remove the integration via HACS or delete `config/custom_components/mj_adaptive_lighting/`, then restart Home Assistant.
+1. Go to **Settings -> Devices & services -> Dynamic Lighting** and delete each configured profile entry (this automatically restores original Home Assistant light services).
+2. Remove the integration via HACS or delete `config/custom_components/dynamic_lighting/`, then restart Home Assistant.

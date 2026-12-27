@@ -1,6 +1,11 @@
 # Changelog
 
-All notable changes to MJ Adaptive Lighting are documented in this file.
+All notable changes to Dynamic Lighting are documented in this file.
+
+## [v2.0.0] - 2026-12-27
+
+### Changed
+- **Breaking**: Renamed the integration, domain, and repository from **MJ Adaptive Lighting** (`mj_adaptive_lighting` / `mj-ha-adaptive-lighting`) to **Dynamic Lighting** (`dynamic_lighting` / `mj-ha-dynamic-lighting`). Existing users upgrading from `v1.x` should remove the old `mj_adaptive_lighting` entry, update service calls to `dynamic_lighting.*`, and add **Dynamic Lighting** fresh.
 
 ## [v1.1.2] - 2026-12-27
 

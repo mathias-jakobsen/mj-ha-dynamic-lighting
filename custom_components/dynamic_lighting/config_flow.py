@@ -1,4 +1,4 @@
-"""Config, reconfigure, and streamlined menu-driven options flows for MJ Adaptive Lighting."""
+"""Config, reconfigure, and streamlined menu-driven options flows for Dynamic Lighting."""
 
 from __future__ import annotations
 
@@ -105,7 +105,7 @@ from .const import (
 def _slugify_profile_name(name: str) -> str:
     """Create a deterministic normalized unique_id from a profile name."""
     slug = re.sub(r"[^a-z0-9]+", "_", name.strip().lower()).strip("_")
-    return slug or "adaptive_lighting"
+    return slug or "dynamic_lighting"
 
 
 def _light_target_selector() -> selector.TargetSelector:
@@ -302,8 +302,8 @@ def _build_initial_schedule_schema(defaults: dict[str, Any]) -> vol.Schema:
     )
 
 
-class AdaptiveLightingConfigFlow(ConfigFlow, domain=DOMAIN):
-    """Handle a 2-step config flow and reconfigure flow for MJ Adaptive Lighting."""
+class DynamicLightingConfigFlow(ConfigFlow, domain=DOMAIN):
+    """Handle a 2-step config flow and reconfigure flow for Dynamic Lighting."""
 
     VERSION = 1
 
@@ -424,12 +424,12 @@ class AdaptiveLightingConfigFlow(ConfigFlow, domain=DOMAIN):
 
     @staticmethod
     @callback
-    def async_get_options_flow(config_entry: ConfigEntry) -> AdaptiveLightingOptionsFlow:
+    def async_get_options_flow(config_entry: ConfigEntry) -> DynamicLightingOptionsFlow:
         """Return the streamlined menu-driven options flow handler."""
-        return AdaptiveLightingOptionsFlow()
+        return DynamicLightingOptionsFlow()
 
 
-class AdaptiveLightingOptionsFlow(OptionsFlow):
+class DynamicLightingOptionsFlow(OptionsFlow):
     """Streamlined menu-driven options flow for structural and advanced settings."""
 
     def _current_merged(self) -> dict[str, Any]:

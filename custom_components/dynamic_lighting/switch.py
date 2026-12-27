@@ -1,4 +1,4 @@
-"""Switch platform for MJ Adaptive Lighting."""
+"""Switch platform for Dynamic Lighting."""
 
 from __future__ import annotations
 
@@ -10,46 +10,46 @@ from homeassistant.core import HomeAssistant
 from homeassistant.helpers.entity_platform import AddEntitiesCallback
 from homeassistant.helpers.restore_state import RestoreEntity
 
-from . import AdaptiveLightingConfigEntry
+from . import DynamicLightingConfigEntry
 from .const import UNAVAILABLE_STATES
-from .entity import AdaptiveLightingEntity
-from .manager import AdaptiveLightingManager
+from .entity import DynamicLightingEntity
+from .manager import DynamicLightingManager
 
 PARALLEL_UPDATES = 0
 
 
 async def async_setup_entry(
     hass: HomeAssistant,
-    entry: AdaptiveLightingConfigEntry,
+    entry: DynamicLightingConfigEntry,
     async_add_entities: AddEntitiesCallback,
 ) -> None:
-    """Set up MJ Adaptive Lighting switch entities for a profile."""
+    """Set up Dynamic Lighting switch entities for a profile."""
     manager = entry.runtime_data
     async_add_entities(
         [
-            AdaptiveLightingEnabledSwitch(manager),
-            AdaptiveLightingAdaptBrightnessSwitch(manager),
-            AdaptiveLightingAdaptColorSwitch(manager),
-            AdaptiveLightingSleepModeSwitch(manager),
+            DynamicLightingEnabledSwitch(manager),
+            DynamicLightingAdaptBrightnessSwitch(manager),
+            DynamicLightingAdaptColorSwitch(manager),
+            DynamicLightingSleepModeSwitch(manager),
         ]
     )
 
 
-class _AdaptiveLightingSwitchBase(AdaptiveLightingEntity, RestoreEntity, SwitchEntity):
+class _DynamicLightingSwitchBase(DynamicLightingEntity, RestoreEntity, SwitchEntity):
     """Base switch entity with state restoration across restarts."""
 
-    def __init__(self, manager: AdaptiveLightingManager, key: str, icon: str) -> None:
+    def __init__(self, manager: DynamicLightingManager, key: str, icon: str) -> None:
         """Initialize the switch entity."""
         super().__init__(manager, key)
         self._attr_icon = icon
 
 
-class AdaptiveLightingEnabledSwitch(_AdaptiveLightingSwitchBase):
-    """Master enable switch and main feature entity for an adaptive lighting profile."""
+class DynamicLightingEnabledSwitch(_DynamicLightingSwitchBase):
+    """Master enable switch and main feature entity for an dynamic lighting profile."""
 
     _attr_name = None
 
-    def __init__(self, manager: AdaptiveLightingManager) -> None:
+    def __init__(self, manager: DynamicLightingManager) -> None:
         """Initialize the master enable switch as the profile's primary device entity."""
         super().__init__(manager, "enabled", "mdi:lightbulb-auto")
         self._attr_translation_key = None
@@ -68,18 +68,18 @@ class AdaptiveLightingEnabledSwitch(_AdaptiveLightingSwitchBase):
             self.async_write_ha_state()
 
     async def async_turn_on(self, **kwargs: Any) -> None:
-        """Enable adaptive lighting for this profile."""
+        """Enable dynamic lighting for this profile."""
         await self._manager.async_set_enabled(True)
 
     async def async_turn_off(self, **kwargs: Any) -> None:
-        """Disable adaptive lighting for this profile."""
+        """Disable dynamic lighting for this profile."""
         await self._manager.async_set_enabled(False)
 
 
-class AdaptiveLightingAdaptBrightnessSwitch(_AdaptiveLightingSwitchBase):
+class DynamicLightingAdaptBrightnessSwitch(_DynamicLightingSwitchBase):
     """Toggle adaptive brightness control."""
 
-    def __init__(self, manager: AdaptiveLightingManager) -> None:
+    def __init__(self, manager: DynamicLightingManager) -> None:
         """Initialize the adapt brightness switch."""
         super().__init__(manager, "adapt_brightness", "mdi:brightness-auto")
 
@@ -105,10 +105,10 @@ class AdaptiveLightingAdaptBrightnessSwitch(_AdaptiveLightingSwitchBase):
         await self._manager.async_set_adapt_brightness(False)
 
 
-class AdaptiveLightingAdaptColorSwitch(_AdaptiveLightingSwitchBase):
+class DynamicLightingAdaptColorSwitch(_DynamicLightingSwitchBase):
     """Toggle adaptive color temperature and sleep RGB control."""
 
-    def __init__(self, manager: AdaptiveLightingManager) -> None:
+    def __init__(self, manager: DynamicLightingManager) -> None:
         """Initialize the adapt color switch."""
         super().__init__(manager, "adapt_color", "mdi:palette-outline")
 
@@ -134,10 +134,10 @@ class AdaptiveLightingAdaptColorSwitch(_AdaptiveLightingSwitchBase):
         await self._manager.async_set_adapt_color(False)
 
 
-class AdaptiveLightingSleepModeSwitch(_AdaptiveLightingSwitchBase):
+class DynamicLightingSleepModeSwitch(_DynamicLightingSwitchBase):
     """Toggle sleep lighting mode (last-writer-wins with optional bound sleep entity)."""
 
-    def __init__(self, manager: AdaptiveLightingManager) -> None:
+    def __init__(self, manager: DynamicLightingManager) -> None:
         """Initialize the sleep mode switch."""
         super().__init__(manager, "sleep_mode", "mdi:bed")
 
