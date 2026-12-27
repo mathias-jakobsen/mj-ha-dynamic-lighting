@@ -1,0 +1,76 @@
+apply:
+  fields:
+    config_entry_id:
+      required: false
+      selector:
+        config_entry:
+          integration: mj_adaptive_lighting
+    entity_id:
+      required: false
+      selector:
+        entity:
+          domain: light
+          multiple: true
+    reset_overrides:
+      required: false
+      default: true
+      selector:
+        boolean: {}
+    transition:
+      required: false
+      selector:
+        number:
+          min: 0
+          max: 600
+          step: 0.5
+          unit_of_measurement: s
+          mode: box
+    adapt_brightness:
+      required: false
+      selector:
+        boolean: {}
+    adapt_color:
+      required: false
+      selector:
+        boolean: {}
+
+reset_manual_control:
+  fields:
+    config_entry_id:
+      required: false
+      selector:
+        config_entry:
+          integration: mj_adaptive_lighting
+    entity_id:
+      required: false
+      selector:
+        entity:
+          domain: light
+          multiple: true
+    apply_after_reset:
+      required: false
+      default: true
+      selector:
+        boolean: {}
+
+set_manual_control:
+  fields:
+    config_entry_id:
+      required: false
+      selector:
+        config_entry:
+          integration: mj_adaptive_lighting
+    entity_id:
+      required: false
+      selector:
+        entity:
+          domain: light
+          multiple: true
+    brightness:
+      required: false
+      selector:
+        boolean: {}
+    color:
+      required: false
+      selector:
+        boolean: {}

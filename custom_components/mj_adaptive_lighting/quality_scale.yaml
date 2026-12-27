@@ -1,0 +1,87 @@
+rules:
+  # Bronze
+  action-setup: done
+  appropriate-polling:
+    status: exempt
+    comment: Local event-driven and time-scheduled circadian lighting service without external polling.
+  brands: done
+  common-modules: done
+  config-flow: done
+  config-flow-test-coverage: done
+  dependency-transparency:
+    status: exempt
+    comment: Zero third-party PyPI dependencies; uses Home Assistant core APIs and Python standard library.
+  docs-actions: done
+  docs-high-level-description: done
+  docs-installation-instructions: done
+  docs-removal-instructions: done
+  entity-event-setup: done
+  entity-unique-id: done
+  has-entity-name: done
+  runtime-data: done
+  test-before-configure: done
+  test-before-setup: done
+  unique-config-entry: done
+
+  # Silver
+  action-exceptions: done
+  config-entry-unloading: done
+  docs-configuration-parameters: done
+  docs-installation-parameters: done
+  entity-unavailable:
+    status: exempt
+    comment: Local circadian profile service calculates values continuously without an external connection.
+  integration-owner: done
+  log-when-unavailable:
+    status: exempt
+    comment: Local circadian lighting service has no remote device connection that goes unavailable.
+  parallel-updates: done
+  reauthentication-flow:
+    status: exempt
+    comment: Local integration requires no authentication.
+  test-coverage: done
+
+  # Gold
+  devices: done
+  diagnostics: done
+  discovery:
+    status: exempt
+    comment: Virtual circadian lighting profiles are user-defined rather than network-discoverable hardware.
+  discovery-update-info:
+    status: exempt
+    comment: Virtual circadian lighting profiles have no discovery source.
+  docs-data-update: done
+  docs-examples: done
+  docs-known-limitations: done
+  docs-supported-devices: done
+  docs-supported-functions: done
+  docs-troubleshooting: done
+  dynamic-devices:
+    status: exempt
+    comment: Each config entry represents one logical circadian lighting profile device.
+  entity-category: done
+  entity-device-class:
+    status: exempt
+    comment: Kelvin target, circadian progress, manual override count, and pause state have no specialized Home Assistant device class.
+  entity-disabled-by-default:
+    status: exempt
+    comment: All created entities are core operational or diagnostic controls.
+  entity-translations: done
+  exception-translations: done
+  icon-translations:
+    status: exempt
+    comment: Uses Material Design Icons directly on entities.
+  reconfiguration-flow: done
+  repair-issues:
+    status: exempt
+    comment: Profile overlaps are resolved deterministically and reported in logs and diagnostics.
+  stale-devices:
+    status: exempt
+    comment: One service device per config entry is removed automatically when the entry is deleted.
+
+  # Platinum
+  async-dependency: done
+  inject-websession:
+    status: exempt
+    comment: Local circadian lighting integration performs no HTTP requests.
+  strict-typing: done

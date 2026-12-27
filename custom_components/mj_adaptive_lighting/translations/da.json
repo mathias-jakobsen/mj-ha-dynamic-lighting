@@ -1,0 +1,322 @@
+{
+  "config": {
+    "step": {
+      "user": {
+        "title": "Opret adaptiv belysningsprofil",
+        "description": "Navngiv denne belysningsprofil og vælg de lys, områder, etager eller etiketter, der skal styres.",
+        "data": {
+          "name": "Profilnavn",
+          "target": "Mållys",
+          "exclude_target": "Ekskludér lys",
+          "exclude_hidden": "Ekskludér skjulte entiteter"
+        }
+      },
+      "schedule": {
+        "title": "Døgnrytmeplan og kurve",
+        "description": "Konfigurér beregningstilstand, kurveform samt Kelvin- og lysstyrkegrænser.",
+        "data": {
+          "calculation_mode": "Beregningstilstand",
+          "curve_shape": "Kurveform",
+          "min_kelvin": "Minimum farvetemperatur",
+          "max_kelvin": "Maksimum farvetemperatur",
+          "min_brightness_pct": "Minimum lysstyrke",
+          "max_brightness_pct": "Maksimum lysstyrke",
+          "time_morning_start": "Morgenstart",
+          "time_peak_start": "Morgen-toppunkt",
+          "time_peak_end": "Aftennedtrapning start",
+          "time_evening_end": "Aftennedtrapning slut"
+        }
+      },
+      "reconfigure": {
+        "title": "Omkonfigurér adaptiv belysningsprofil",
+        "description": "Opdatér profilnavn og mållys uden at genskabe entiteter.",
+        "data": {
+          "name": "Profilnavn",
+          "target": "Mållys",
+          "exclude_target": "Ekskludér lys",
+          "exclude_hidden": "Ekskludér skjulte entiteter"
+        }
+      }
+    },
+    "error": {
+      "name_required": "Profilnavnet må ikke være tomt.",
+      "kelvin_range_invalid": "Minimum farvetemperatur skal være lavere end maksimum farvetemperatur.",
+      "brightness_range_invalid": "Minimum lysstyrke må ikke overstige maksimum lysstyrke.",
+      "elevation_range_invalid": "Minimum solhøjde skal være lavere end maksimum solhøjde."
+    },
+    "abort": {
+      "already_configured": "En profil med dette navn er allerede konfigureret.",
+      "reconfigure_successful": "Profilkonfigurationen er opdateret."
+    }
+  },
+  "options": {
+    "step": {
+      "init": {
+        "title": "Konfigurér adaptiv belysningsprofil",
+        "description": "Vælg en sektion at konfigurere.",
+        "menu_options": {
+          "targets_quirks": "Mållys og hardware-tilpasninger",
+          "schedule_curve": "Døgnrytmeplan og kurve",
+          "sleep_mode": "Søvntilstand",
+          "overrides_transitions": "Overgange og manuelle overstyringer",
+          "gating_pause": "Pause og tilstedeværelse"
+        }
+      },
+      "targets_quirks": {
+        "title": "Mållys og hardware-tilpasninger",
+        "description": "Administrér mållys, nul-flash tjenesteopsnapning, opdelte kommandoer og lys uden overgangstid.",
+        "data": {
+          "target": "Mållys",
+          "exclude_target": "Ekskludér lys",
+          "exclude_hidden": "Ekskludér skjulte entiteter",
+          "intercept_turn_on": "Opsnap light.turn_on-kald (nul flash)",
+          "split_target": "Lys med opdelte kommandoer",
+          "split_delay_ms": "Forsinkelse mellem opdelte kommandoer",
+          "no_transition_target": "Lys uden overgangstid"
+        }
+      },
+      "schedule_curve": {
+        "title": "Døgnrytmeplan og kurve",
+        "description": "Justér beregningstilstand, kurveform, Kelvin-/lysstyrkegrænser, solhøjde, vinterhold og opdateringsinterval.",
+        "data": {
+          "calculation_mode": "Beregningstilstand",
+          "curve_shape": "Kurveform",
+          "min_kelvin": "Minimum farvetemperatur",
+          "max_kelvin": "Maksimum farvetemperatur",
+          "min_brightness_pct": "Minimum lysstyrke",
+          "max_brightness_pct": "Maksimum lysstyrke",
+          "time_morning_start": "Morgenstart",
+          "time_peak_start": "Morgen-toppunkt",
+          "time_peak_end": "Aftennedtrapning start",
+          "time_evening_end": "Aftennedtrapning slut",
+          "min_elevation": "Minimum solhøjde",
+          "max_elevation": "Maksimum solhøjde",
+          "winter_hold_enable": "Aktivér vinter-eftermiddagshold",
+          "winter_hold_until": "Hold dagslys indtil",
+          "winter_season_entity": "Vintersæson-entitet (valgfri)",
+          "update_interval_seconds": "Periodisk opdateringsinterval"
+        }
+      },
+      "sleep_mode": {
+        "title": "Søvntilstand",
+        "description": "Kobl søvntilstand til en entitetstilstand (sidste ændring vinder med kontakten) og konfigurér søvnfarve og lysstyrke.",
+        "data": {
+          "sleep_entity": "Entitet til søvntilstand (valgfri)",
+          "sleep_states": "Tilstande for søvntilstand (kommasepareret)",
+          "sleep_color_mode": "Farvetilstand i søvntilstand",
+          "sleep_kelvin": "Farvetemperatur i søvntilstand",
+          "sleep_rgb_color": "RGB-farve i søvntilstand",
+          "sleep_brightness_pct": "Lysstyrke i søvntilstand",
+          "sleep_turn_on_transition_seconds": "Tændingsovergang i søvntilstand",
+          "sleep_non_rgb_policy": "Politik for ikke-RGB-lys i RGB-søvntilstand",
+          "sleep_exclude_target": "Lys ekskluderet i søvntilstand"
+        }
+      },
+      "overrides_transitions": {
+        "title": "Overgange og manuelle overstyringer",
+        "description": "Konfigurér tændingspolitik, overgangstider og registrering af manuelle justeringer.",
+        "data": {
+          "turn_on_attribute_policy": "Politik ved tænding med attributter",
+          "turn_on_transition_enable": "Aktivér tændingsovergang",
+          "turn_on_transition_seconds": "Tændingsovergang",
+          "adaptation_transition_seconds": "Tilpasningsovergang",
+          "manual_override_detection": "Registrér manuelle justeringer",
+          "brightness_tolerance_pct": "Tolerance for lysstyrkeafvigelse",
+          "kelvin_tolerance": "Tolerance for Kelvin-afvigelse",
+          "manual_override_policy": "Politik ved manuel overstyring",
+          "off_clear_delay_seconds": "Nulstil overstyring efter slukket-forsinkelse",
+          "reload_preserve_rgb": "Bevar RGB-lys ved genindlæsning eller nulstilling",
+          "custom_trigger_bypass_override": "Ignorér afvigelsestolerance ved tilstandsskift"
+        }
+      },
+      "gating_pause": {
+        "title": "Pause og tilstedeværelse",
+        "description": "Kobl en uafhængig pause-entitet (f.eks. Cleaning eller Vacation) og valgfri tilstedeværelsesstyring kun for periodiske baggrundsopdateringer.",
+        "data": {
+          "pause_entity": "Pause-entitet (valgfri)",
+          "pause_states": "Pause-tilstande (kommasepareret)",
+          "presence_entity": "Tilstedeværelsesentitet kun til periodiske opdateringer (valgfri)"
+        }
+      }
+    },
+    "error": {
+      "kelvin_range_invalid": "Minimum farvetemperatur skal være lavere end maksimum farvetemperatur.",
+      "brightness_range_invalid": "Minimum lysstyrke må ikke overstige maksimum lysstyrke.",
+      "elevation_range_invalid": "Minimum solhøjde skal være lavere end maksimum solhøjde."
+    }
+  },
+  "selector": {
+    "calculation_mode": {
+      "options": {
+        "time": "Tidsplan (egne morgen- og aftentider)",
+        "hybrid_winter": "Hybrid vinter (solhøjde med vinterhold)",
+        "sun": "Solhøjde (direkte solposition)"
+      }
+    },
+    "curve_shape": {
+      "options": {
+        "sinusoidal": "Sinusformet (blød cosinuskurve)",
+        "sigmoid": "Sigmoid (S-kurve smoothstep)",
+        "linear": "Lineær (direkte lineær interpolation)",
+        "logarithmic": "Logaritmisk (hurtig morgenstigning)",
+        "quintic": "Kvintisk (blødere 5.-ordens S-kurve)"
+      }
+    },
+    "sleep_color_mode": {
+      "options": {
+        "color_temp": "Farvetemperatur (Kelvin)",
+        "rgb_color": "RGB-farve (med Kelvin-fallback)"
+      }
+    },
+    "sleep_non_rgb_policy": {
+      "options": {
+        "fallback_kelvin": "Fald tilbage til søvnfarvetemperatur (Kelvin)",
+        "brightness_only": "Justér kun søvnlysstyrke",
+        "skip": "Spring ikke-RGB-lys over i søvntilstand"
+      }
+    },
+    "turn_on_attribute_policy": {
+      "options": {
+        "keep_explicit": "Bevar eksplicitte tændingsattributter (tilpas den anden attribut)",
+        "strict_preserve": "Streng bevaring (spring tilpasning over hvis en attribut er sat)",
+        "overwrite_all": "Overskriv altid til døgnrytmemål",
+        "ignore_turn_on": "Spring tilpasning ved tænding over"
+      }
+    },
+    "manual_override_policy": {
+      "options": {
+        "stop_all": "Stop tilpasning af begge attributter hvis én er overstyret",
+        "adapt_remaining": "Fortsæt tilpasning af den ikke-overstyrede attribut"
+      }
+    }
+  },
+  "entity": {
+    "switch": {
+      "enabled": {
+        "name": "Aktiveret"
+      },
+      "adapt_brightness": {
+        "name": "Tilpas lysstyrke"
+      },
+      "adapt_color": {
+        "name": "Tilpas farve"
+      },
+      "sleep_mode": {
+        "name": "Søvntilstand"
+      }
+    },
+    "sensor": {
+      "color_temperature": {
+        "name": "Farvetemperatur"
+      },
+      "brightness": {
+        "name": "Lysstyrke"
+      },
+      "circadian_progress": {
+        "name": "Døgnrytmefremskridt"
+      },
+      "manual_overrides": {
+        "name": "Manuelle overstyringer"
+      }
+    },
+    "binary_sensor": {
+      "paused": {
+        "name": "Sat på pause"
+      }
+    },
+    "button": {
+      "apply_now": {
+        "name": "Anvend nu"
+      },
+      "reset_manual_overrides": {
+        "name": "Nulstil manuelle overstyringer"
+      }
+    }
+  },
+  "services": {
+    "apply": {
+      "name": "Anvend adaptiv belysning",
+      "description": "Tilpas øjeblikkeligt aktive styrede lys for én eller alle profiler.",
+      "fields": {
+        "config_entry_id": {
+          "name": "Profil",
+          "description": "Valgfri adaptiv belysningsprofil. Udelad for at anvende på alle profiler."
+        },
+        "entity_id": {
+          "name": "Lys",
+          "description": "Valgfrie specifikke lysentiteter at tilpasse."
+        },
+        "reset_overrides": {
+          "name": "Nulstil manuelle overstyringer",
+          "description": "Ryd registrerede manuelle overstyringer før tilpasning."
+        },
+        "transition": {
+          "name": "Overgangstid",
+          "description": "Valgfri overgangstid i sekunder."
+        },
+        "adapt_brightness": {
+          "name": "Tilpas lysstyrke",
+          "description": "Overstyr valgfrit om lysstyrke tilpasses ved dette kald."
+        },
+        "adapt_color": {
+          "name": "Tilpas farve",
+          "description": "Overstyr valgfrit om farvetemperatur eller søvn-RGB tilpasses ved dette kald."
+        }
+      }
+    },
+    "reset_manual_control": {
+      "name": "Nulstil manuel styring",
+      "description": "Ryd manuelle overstyringer for specifikke lys eller en hel profil.",
+      "fields": {
+        "config_entry_id": {
+          "name": "Profil",
+          "description": "Valgfri adaptiv belysningsprofil at rydde."
+        },
+        "entity_id": {
+          "name": "Lys",
+          "description": "Valgfrie specifikke lysentiteter at rydde."
+        },
+        "apply_after_reset": {
+          "name": "Anvend efter nulstilling",
+          "description": "Gentilpas aktive lys øjeblikkeligt efter rydning af manuelle overstyringer."
+        }
+      }
+    },
+    "set_manual_control": {
+      "name": "Indstil manuel styring",
+      "description": "Lås eller oplås lysstyrke- og farveoverstyringer programmatisk for styrede lys.",
+      "fields": {
+        "config_entry_id": {
+          "name": "Profil",
+          "description": "Valgfri adaptiv belysningsprofil."
+        },
+        "entity_id": {
+          "name": "Lys",
+          "description": "Valgfrie specifikke lysentiteter at låse eller oplåse."
+        },
+        "brightness": {
+          "name": "Overstyr lysstyrke",
+          "description": "Sæt til sand for at pause lysstyrketilpasning eller falsk for at genoptage."
+        },
+        "color": {
+          "name": "Overstyr farve",
+          "description": "Sæt til sand for at pause farvetilpasning eller falsk for at genoptage."
+        }
+      }
+    }
+  },
+  "exceptions": {
+    "no_profiles_loaded": {
+      "message": "Ingen MJ Adaptive Lighting-profiler er indlæst i øjeblikket."
+    },
+    "profile_not_found": {
+      "message": "MJ Adaptive Lighting-profilen '{config_entry_id}' blev ikke fundet."
+    },
+    "no_managed_lights": {
+      "message": "Ingen af de angivne lysentiteter styres af MJ Adaptive Lighting: {entities}."
+    },
+    "missing_manual_control_flag": {
+      "message": "Angiv mindst én af 'brightness' eller 'color' ved kald til set_manual_control."
+    }
+  }
+}

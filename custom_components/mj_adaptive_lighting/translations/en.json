@@ -1,0 +1,322 @@
+{
+  "config": {
+    "step": {
+      "user": {
+        "title": "Create adaptive lighting profile",
+        "description": "Name this lighting profile and select the target lights, areas, floors, or labels to manage.",
+        "data": {
+          "name": "Profile name",
+          "target": "Target lights",
+          "exclude_target": "Exclude lights",
+          "exclude_hidden": "Exclude hidden entities"
+        }
+      },
+      "schedule": {
+        "title": "Circadian schedule and curve",
+        "description": "Configure the circadian calculation mode, curve shape, and Kelvin/brightness range.",
+        "data": {
+          "calculation_mode": "Calculation mode",
+          "curve_shape": "Curve shape",
+          "min_kelvin": "Minimum color temperature",
+          "max_kelvin": "Maximum color temperature",
+          "min_brightness_pct": "Minimum brightness",
+          "max_brightness_pct": "Maximum brightness",
+          "time_morning_start": "Morning start time",
+          "time_peak_start": "Morning peak time",
+          "time_peak_end": "Evening wind-down start",
+          "time_evening_end": "Evening wind-down end"
+        }
+      },
+      "reconfigure": {
+        "title": "Reconfigure adaptive lighting profile",
+        "description": "Update the profile name and target lights without recreating entities.",
+        "data": {
+          "name": "Profile name",
+          "target": "Target lights",
+          "exclude_target": "Exclude lights",
+          "exclude_hidden": "Exclude hidden entities"
+        }
+      }
+    },
+    "error": {
+      "name_required": "Profile name cannot be empty.",
+      "kelvin_range_invalid": "Minimum color temperature must be lower than maximum color temperature.",
+      "brightness_range_invalid": "Minimum brightness cannot exceed maximum brightness.",
+      "elevation_range_invalid": "Minimum solar elevation must be lower than maximum solar elevation."
+    },
+    "abort": {
+      "already_configured": "A profile with this name is already configured.",
+      "reconfigure_successful": "Profile configuration updated."
+    }
+  },
+  "options": {
+    "step": {
+      "init": {
+        "title": "Configure adaptive lighting profile",
+        "description": "Select a settings section to configure.",
+        "menu_options": {
+          "targets_quirks": "Targets and hardware quirks",
+          "schedule_curve": "Circadian schedule and curve",
+          "sleep_mode": "Sleep mode",
+          "overrides_transitions": "Transitions and manual overrides",
+          "gating_pause": "Pause and presence gating"
+        }
+      },
+      "targets_quirks": {
+        "title": "Targets and hardware quirks",
+        "description": "Manage target lights, zero-flash service interception, split commands, and no-transition lights.",
+        "data": {
+          "target": "Target lights",
+          "exclude_target": "Exclude lights",
+          "exclude_hidden": "Exclude hidden entities",
+          "intercept_turn_on": "Intercept light turn-on calls (zero flash)",
+          "split_target": "Split command lights",
+          "split_delay_ms": "Split command delay",
+          "no_transition_target": "No-transition lights"
+        }
+      },
+      "schedule_curve": {
+        "title": "Circadian schedule and curve",
+        "description": "Adjust calculation mode, mathematical curve, Kelvin/brightness limits, solar angles, winter hold, and update interval.",
+        "data": {
+          "calculation_mode": "Calculation mode",
+          "curve_shape": "Curve shape",
+          "min_kelvin": "Minimum color temperature",
+          "max_kelvin": "Maximum color temperature",
+          "min_brightness_pct": "Minimum brightness",
+          "max_brightness_pct": "Maximum brightness",
+          "time_morning_start": "Morning start time",
+          "time_peak_start": "Morning peak time",
+          "time_peak_end": "Evening wind-down start",
+          "time_evening_end": "Evening wind-down end",
+          "min_elevation": "Minimum solar elevation",
+          "max_elevation": "Maximum solar elevation",
+          "winter_hold_enable": "Enable winter afternoon hold",
+          "winter_hold_until": "Hold daylight until",
+          "winter_season_entity": "Winter season entity (optional)",
+          "update_interval_seconds": "Periodic update interval"
+        }
+      },
+      "sleep_mode": {
+        "title": "Sleep mode",
+        "description": "Bind sleep mode to an entity state (last-writer-wins with the sleep mode switch) and configure sleep color and brightness.",
+        "data": {
+          "sleep_entity": "Sleep mode trigger entity (optional)",
+          "sleep_states": "Sleep trigger states (comma-separated)",
+          "sleep_color_mode": "Sleep color mode",
+          "sleep_kelvin": "Sleep color temperature",
+          "sleep_rgb_color": "Sleep RGB color",
+          "sleep_brightness_pct": "Sleep brightness",
+          "sleep_turn_on_transition_seconds": "Sleep turn-on transition",
+          "sleep_non_rgb_policy": "Non-RGB light policy in sleep RGB mode",
+          "sleep_exclude_target": "Sleep excluded lights"
+        }
+      },
+      "overrides_transitions": {
+        "title": "Transitions and manual overrides",
+        "description": "Configure turn-on attribute preservation, transition durations, and manual override detection.",
+        "data": {
+          "turn_on_attribute_policy": "Turn-on attribute policy",
+          "turn_on_transition_enable": "Enable turn-on transition",
+          "turn_on_transition_seconds": "Turn-on transition",
+          "adaptation_transition_seconds": "Adaptation transition",
+          "manual_override_detection": "Detect manual adjustments",
+          "brightness_tolerance_pct": "Brightness drift tolerance",
+          "kelvin_tolerance": "Kelvin drift tolerance",
+          "manual_override_policy": "Manual override policy",
+          "off_clear_delay_seconds": "Clear override after light off delay",
+          "reload_preserve_rgb": "Preserve RGB lights on reload or reset",
+          "custom_trigger_bypass_override": "Bypass drift tolerance on mode transitions"
+        }
+      },
+      "gating_pause": {
+        "title": "Pause and presence gating",
+        "description": "Bind an independent pause entity (such as Cleaning or Vacation mode) and optional presence gating for periodic background updates only.",
+        "data": {
+          "pause_entity": "Pause entity (optional)",
+          "pause_states": "Pause states (comma-separated)",
+          "presence_entity": "Presence entity for periodic ticks only (optional)"
+        }
+      }
+    },
+    "error": {
+      "kelvin_range_invalid": "Minimum color temperature must be lower than maximum color temperature.",
+      "brightness_range_invalid": "Minimum brightness cannot exceed maximum brightness.",
+      "elevation_range_invalid": "Minimum solar elevation must be lower than maximum solar elevation."
+    }
+  },
+  "selector": {
+    "calculation_mode": {
+      "options": {
+        "time": "Time schedule (custom morning and evening hours)",
+        "hybrid_winter": "Hybrid winter (solar elevation with winter hold)",
+        "sun": "Solar elevation (direct solar position)"
+      }
+    },
+    "curve_shape": {
+      "options": {
+        "sinusoidal": "Sinusoidal (smooth cosine curve)",
+        "sigmoid": "Sigmoid (S-curve smoothstep)",
+        "linear": "Linear (direct linear interpolation)",
+        "logarithmic": "Logarithmic (fast morning rise)",
+        "quintic": "Quintic (smootherstep 5th order S-curve)"
+      }
+    },
+    "sleep_color_mode": {
+      "options": {
+        "color_temp": "Color temperature (Kelvin)",
+        "rgb_color": "RGB color (with Kelvin fallback)"
+      }
+    },
+    "sleep_non_rgb_policy": {
+      "options": {
+        "fallback_kelvin": "Fallback to sleep color temperature (Kelvin)",
+        "brightness_only": "Adjust sleep brightness only",
+        "skip": "Skip non-RGB lights during sleep mode"
+      }
+    },
+    "turn_on_attribute_policy": {
+      "options": {
+        "keep_explicit": "Keep explicit turn-on attributes (adapt remaining attribute)",
+        "strict_preserve": "Strict preserve (skip adaptation if any attribute is set)",
+        "overwrite_all": "Always overwrite to circadian target",
+        "ignore_turn_on": "Skip turn-on adaptation"
+      }
+    },
+    "manual_override_policy": {
+      "options": {
+        "stop_all": "Stop adapting both attributes if either is overridden",
+        "adapt_remaining": "Continue adapting the non-overridden attribute"
+      }
+    }
+  },
+  "entity": {
+    "switch": {
+      "enabled": {
+        "name": "Enabled"
+      },
+      "adapt_brightness": {
+        "name": "Adapt brightness"
+      },
+      "adapt_color": {
+        "name": "Adapt color"
+      },
+      "sleep_mode": {
+        "name": "Sleep mode"
+      }
+    },
+    "sensor": {
+      "color_temperature": {
+        "name": "Color temperature"
+      },
+      "brightness": {
+        "name": "Brightness"
+      },
+      "circadian_progress": {
+        "name": "Circadian progress"
+      },
+      "manual_overrides": {
+        "name": "Manual overrides"
+      }
+    },
+    "binary_sensor": {
+      "paused": {
+        "name": "Paused"
+      }
+    },
+    "button": {
+      "apply_now": {
+        "name": "Apply now"
+      },
+      "reset_manual_overrides": {
+        "name": "Reset manual overrides"
+      }
+    }
+  },
+  "services": {
+    "apply": {
+      "name": "Apply adaptive lighting",
+      "description": "Immediately adapt active managed lights for one or all profiles.",
+      "fields": {
+        "config_entry_id": {
+          "name": "Profile",
+          "description": "Optional adaptive lighting profile to apply. Omit to apply to all profiles."
+        },
+        "entity_id": {
+          "name": "Lights",
+          "description": "Optional specific light entities to adapt."
+        },
+        "reset_overrides": {
+          "name": "Reset manual overrides",
+          "description": "Clear tracked manual overrides before adapting lights."
+        },
+        "transition": {
+          "name": "Transition",
+          "description": "Optional transition duration in seconds."
+        },
+        "adapt_brightness": {
+          "name": "Adapt brightness",
+          "description": "Optionally override whether brightness is adapted during this call."
+        },
+        "adapt_color": {
+          "name": "Adapt color",
+          "description": "Optionally override whether color temperature or sleep RGB is adapted during this call."
+        }
+      }
+    },
+    "reset_manual_control": {
+      "name": "Reset manual control",
+      "description": "Clear manual overrides for specific lights or an entire profile.",
+      "fields": {
+        "config_entry_id": {
+          "name": "Profile",
+          "description": "Optional adaptive lighting profile to clear."
+        },
+        "entity_id": {
+          "name": "Lights",
+          "description": "Optional specific light entities to clear."
+        },
+        "apply_after_reset": {
+          "name": "Apply after reset",
+          "description": "Immediately re-adapt active lights after clearing manual overrides."
+        }
+      }
+    },
+    "set_manual_control": {
+      "name": "Set manual control",
+      "description": "Programmatically lock or unlock brightness and color overrides for managed lights.",
+      "fields": {
+        "config_entry_id": {
+          "name": "Profile",
+          "description": "Optional adaptive lighting profile to target."
+        },
+        "entity_id": {
+          "name": "Lights",
+          "description": "Optional specific light entities to lock or unlock."
+        },
+        "brightness": {
+          "name": "Brightness override",
+          "description": "Set to true to pause brightness adaptation or false to resume it."
+        },
+        "color": {
+          "name": "Color override",
+          "description": "Set to true to pause color adaptation or false to resume it."
+        }
+      }
+    }
+  },
+  "exceptions": {
+    "no_profiles_loaded": {
+      "message": "No MJ Adaptive Lighting profiles are currently loaded."
+    },
+    "profile_not_found": {
+      "message": "MJ Adaptive Lighting profile '{config_entry_id}' was not found."
+    },
+    "no_managed_lights": {
+      "message": "None of the specified light entities are managed by MJ Adaptive Lighting: {entities}."
+    },
+    "missing_manual_control_flag": {
+      "message": "Specify at least one of 'brightness' or 'color' when calling set_manual_control."
+    }
+  }
+}
