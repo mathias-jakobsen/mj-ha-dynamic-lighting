@@ -530,6 +530,16 @@ def install_ha_stubs() -> None:
     sys.modules["homeassistant.helpers.entity_platform"] = ep_mod
     helpers_mod.entity_platform = ep_mod  # type: ignore[attr-defined]
 
+    rs_mod = types.ModuleType("homeassistant.helpers.restore_state")
+
+    class RestoreEntity(StubEntity):
+        async def async_get_last_state(self) -> Any:
+            return None
+
+    rs_mod.RestoreEntity = RestoreEntity  # type: ignore[attr-defined]
+    sys.modules["homeassistant.helpers.restore_state"] = rs_mod
+    helpers_mod.restore_state = rs_mod  # type: ignore[attr-defined]
+
     event_mod = types.ModuleType("homeassistant.helpers.event")
 
     def _async_call_later(

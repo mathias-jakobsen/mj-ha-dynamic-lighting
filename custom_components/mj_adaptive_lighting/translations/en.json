@@ -177,9 +177,6 @@
   },
   "entity": {
     "switch": {
-      "enabled": {
-        "name": "Enabled"
-      },
       "adapt_brightness": {
         "name": "Adapt brightness"
       },

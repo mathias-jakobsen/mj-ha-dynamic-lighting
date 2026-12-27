@@ -43,6 +43,9 @@ from custom_components.mj_adaptive_lighting.sensor import (  # noqa: E402
     AdaptiveLightingManualOverridesSensor,
     AdaptiveLightingProgressSensor,
 )
+from custom_components.mj_adaptive_lighting.switch import (  # noqa: E402
+    AdaptiveLightingEnabledSwitch,
+)
 from custom_components.mj_adaptive_lighting.time import (  # noqa: E402
     AdaptiveLightingConfigTime,
     TIME_SPECS,
@@ -146,11 +149,51 @@ class TestConfigEntitiesAndSensors(unittest.IsolatedAsyncioTestCase):
             for spec in TIME_SPECS
         }
         self.assertEqual(entities["time_morning_start"].native_value, time(6, 0, 0))
+        self.assertEqual(entities["winter_hold_until"]._attr_icon, "mdi:snowflake")
 
         await entities["time_morning_start"].async_set_value(time(5, 45, 0))
         self.assertEqual(self.entry.options[CONF_TIME_MORNING_START], "05:45:00")
         self.assertEqual(self.manager.config.time_morning_start, "05:45:00")
         self.assertEqual(entities["time_morning_start"].native_value, time(5, 45, 0))
+
+    async def test_main_entity_switch_and_fast_live_config_transition(self) -> None:
+        main_sw = AdaptiveLightingEnabledSwitch(self.manager)
+        self.assertIsNone(main_sw._attr_name)
+        self.assertIsNone(main_sw._attr_translation_key)
+        self.assertTrue(main_sw._attr_has_entity_name)
+
+        sent_calls: list[dict[str, object]] = []
+
+        async def _capture_turn_on(call: object) -> None:
+            sent_calls.append(dict(getattr(call, "data", {})))
+
+        self.hass.services.async_register("light", "turn_on", _capture_turn_on)
+        self.hass.entity_registry.add(
+            StubEntityEntry(entity_id="light.demo_lamp", labels={"adaptive"})
+        )
+        self.hass.states.async_set(
+            "light.demo_lamp",
+            "on",
+            {
+                "supported_color_modes": ["color_temp"],
+                "min_color_temp_kelvin": 2000,
+                "max_color_temp_kelvin": 6500,
+                "brightness": 255,
+                "color_temp_kelvin": 4000,
+            },
+            fire_event=False,
+        )
+        self.manager.refresh_targets()
+
+        # Default adaptation_transition_seconds is 60.0, but live CONFIG edit uses <= 1.0s
+        max_k_ent = AdaptiveLightingConfigNumber(
+            self.manager,
+            next(s for s in NUMBER_SPECS if s.key == "max_kelvin"),
+        )
+        await max_k_ent.async_set_native_value(4500.0)
+        self.assertEqual(len(sent_calls), 1)
+        self.assertEqual(sent_calls[0]["color_temp_kelvin"], 4500)
+        self.assertEqual(sent_calls[0]["transition"], 1.0)
 
     def test_recorder_friendly_sensor_rounding_and_hardware_group_attributes(self) -> None:
         self.hass.entity_registry.add(

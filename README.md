@@ -57,7 +57,7 @@ Works with any Home Assistant `light` entity across ZHA, Zigbee2MQTT, Matter, Hu
 
 | Platform | Entity | Category | Purpose |
 | :--- | :--- | :--- | :--- |
-| `switch` | Enabled | Operational | Master on/off toggle for the profile (independent of bound pause state). |
+| `switch` | Profile name (main entity) | Operational | Master on/off toggle for the profile (independent of bound pause state). |
 | `switch` | Adapt brightness | Operational | Toggle adaptive brightness adjustments. |
 | `switch` | Adapt color | Operational | Toggle adaptive color temperature and sleep RGB adjustments. |
 | `switch` | Sleep mode | Operational | Toggle sleep lighting mode (last-writer-wins with bound sleep entity). |

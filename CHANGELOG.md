@@ -2,6 +2,15 @@
 
 All notable changes to MJ Adaptive Lighting are documented in this file.
 
+## [v1.1.1] - 2026-12-27
+
+### Changed
+- Made the master profile enable switch the device's main feature entity (`_attr_name = None`, inheriting the profile device name cleanly in Home Assistant UI and voice assistants).
+- Used a responsive transition (`<= 1.0 s`) when live-editing `EntityCategory.CONFIG` entities or pressing **Apply now** so adjustments take visible effect immediately instead of waiting for the long periodic `adaptation_transition_seconds` ramp.
+
+### Fixed
+- Replaced invalid `mdi:snowflake-clock` icon on `Winter hold until` with valid `mdi:snowflake`.
+
 ## [v1.1.0] - 2026-12-27
 
 ### Added

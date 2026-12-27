@@ -878,7 +878,12 @@ class AdaptiveLightingManager:
             self.update_config(AdaptiveLightingConfig.from_mappings(current_dict, {}))
 
         if apply_now and self.enabled and not self._paused:
-            await self.async_apply(is_mode_transition=True, reset_overrides=False)
+            fast_transition = min(self.config.adaptation_transition_seconds, 1.0)
+            await self.async_apply(
+                is_mode_transition=True,
+                reset_overrides=False,
+                transition=fast_transition,
+            )
 
     # --- User switch mutations ---
 

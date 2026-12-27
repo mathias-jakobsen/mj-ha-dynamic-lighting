@@ -45,11 +45,14 @@ class _AdaptiveLightingSwitchBase(AdaptiveLightingEntity, RestoreEntity, SwitchE
 
 
 class AdaptiveLightingEnabledSwitch(_AdaptiveLightingSwitchBase):
-    """Master enable switch for an adaptive lighting profile."""
+    """Master enable switch and main feature entity for an adaptive lighting profile."""
+
+    _attr_name = None
 
     def __init__(self, manager: AdaptiveLightingManager) -> None:
-        """Initialize the master enable switch."""
+        """Initialize the master enable switch as the profile's primary device entity."""
         super().__init__(manager, "enabled", "mdi:lightbulb-auto")
+        self._attr_translation_key = None
 
     @property
     def is_on(self) -> bool:

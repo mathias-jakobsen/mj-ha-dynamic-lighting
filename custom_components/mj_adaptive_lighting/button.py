@@ -39,8 +39,13 @@ class AdaptiveLightingApplyNowButton(AdaptiveLightingEntity, ButtonEntity):
         super().__init__(manager, "apply_now")
 
     async def async_press(self) -> None:
-        """Trigger immediate adaptation of active lights."""
-        await self._manager.async_apply(is_mode_transition=True, reset_overrides=False)
+        """Trigger immediate adaptation of active lights with a responsive transition."""
+        fast_transition = min(self._manager.config.adaptation_transition_seconds, 1.0)
+        await self._manager.async_apply(
+            is_mode_transition=True,
+            reset_overrides=False,
+            transition=fast_transition,
+        )
 
 
 class AdaptiveLightingResetOverridesButton(AdaptiveLightingEntity, ButtonEntity):

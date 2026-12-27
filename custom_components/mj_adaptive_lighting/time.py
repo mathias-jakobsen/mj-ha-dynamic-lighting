@@ -69,7 +69,7 @@ TIME_SPECS: tuple[_TimeSpec, ...] = (
         key="winter_hold_until",
         option_key=CONF_WINTER_HOLD_UNTIL,
         config_attr="winter_hold_until",
-        icon="mdi:snowflake-clock",
+        icon="mdi:snowflake",
         fallback="17:30:00",
     ),
 )
