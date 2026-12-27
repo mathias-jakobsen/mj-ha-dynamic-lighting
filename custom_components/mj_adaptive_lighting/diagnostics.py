@@ -41,11 +41,17 @@ async def async_get_config_entry_diagnostics(
         "circadian_snapshot": asdict(snapshot),
         "targets": {
             "managed_lights": list(resolved.managed_lights),
+            "hardware_groups": sorted(resolved.hardware_groups),
+            "group_to_members": {
+                gid: sorted(members)
+                for gid, members in sorted(resolved.group_to_members.items())
+            },
             "split_lights": sorted(resolved.split_lights),
             "no_transition_lights": sorted(resolved.no_transition_lights),
             "sleep_excluded_lights": sorted(resolved.sleep_excluded_lights),
             "overlaps": hub.overlaps,
         },
         "manual_overrides": manager.get_overrides_map(),
+        "active_transitions": manager.get_active_transitions_map(),
     }
     return async_redact_data(payload, TO_REDACT)

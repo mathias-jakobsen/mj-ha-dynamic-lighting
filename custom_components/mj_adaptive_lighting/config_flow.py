@@ -1,4 +1,4 @@
-"""Config, reconfigure, and menu-driven options flows for MJ Adaptive Lighting."""
+"""Config, reconfigure, and streamlined menu-driven options flows for MJ Adaptive Lighting."""
 
 from __future__ import annotations
 
@@ -18,7 +18,6 @@ from homeassistant.helpers import selector
 
 from .const import (
     CALCULATION_MODES,
-    CONF_ADAPTATION_TRANSITION_SECONDS,
     CONF_BRIGHTNESS_TOLERANCE_PCT,
     CONF_CALCULATION_MODE,
     CONF_CURVE_SHAPE,
@@ -42,11 +41,9 @@ from .const import (
     CONF_PAUSE_STATES,
     CONF_PRESENCE_ENTITY,
     CONF_RELOAD_PRESERVE_RGB,
-    CONF_SLEEP_BRIGHTNESS_PCT,
     CONF_SLEEP_COLOR_MODE,
     CONF_SLEEP_ENTITY,
     CONF_SLEEP_EXCLUDE_TARGET,
-    CONF_SLEEP_KELVIN,
     CONF_SLEEP_NON_RGB_POLICY,
     CONF_SLEEP_RGB_COLOR,
     CONF_SLEEP_STATES,
@@ -60,13 +57,10 @@ from .const import (
     CONF_TIME_PEAK_START,
     CONF_TURN_ON_ATTRIBUTE_POLICY,
     CONF_TURN_ON_TRANSITION_ENABLE,
-    CONF_TURN_ON_TRANSITION_SECONDS,
     CONF_UPDATE_INTERVAL_SECONDS,
     CONF_WINTER_HOLD_ENABLE,
-    CONF_WINTER_HOLD_UNTIL,
     CONF_WINTER_SEASON_ENTITY,
     CURVE_SHAPES,
-    DEFAULT_ADAPTATION_TRANSITION_SECONDS,
     DEFAULT_BRIGHTNESS_TOLERANCE_PCT,
     DEFAULT_CALCULATION_MODE,
     DEFAULT_CURVE_SHAPE,
@@ -86,9 +80,7 @@ from .const import (
     DEFAULT_OFF_CLEAR_DELAY_SECONDS,
     DEFAULT_PAUSE_STATES,
     DEFAULT_RELOAD_PRESERVE_RGB,
-    DEFAULT_SLEEP_BRIGHTNESS_PCT,
     DEFAULT_SLEEP_COLOR_MODE,
-    DEFAULT_SLEEP_KELVIN,
     DEFAULT_SLEEP_NON_RGB_POLICY,
     DEFAULT_SLEEP_RGB_COLOR,
     DEFAULT_SLEEP_STATES,
@@ -100,10 +92,8 @@ from .const import (
     DEFAULT_TIME_PEAK_START,
     DEFAULT_TURN_ON_ATTRIBUTE_POLICY,
     DEFAULT_TURN_ON_TRANSITION_ENABLE,
-    DEFAULT_TURN_ON_TRANSITION_SECONDS,
     DEFAULT_UPDATE_INTERVAL_SECONDS,
     DEFAULT_WINTER_HOLD_ENABLE,
-    DEFAULT_WINTER_HOLD_UNTIL,
     DOMAIN,
     MANUAL_OVERRIDE_POLICIES,
     SLEEP_COLOR_MODES,
@@ -150,20 +140,17 @@ def _csv_to_states_list(value: Any) -> list[str]:
 def _validate_schedule_input(user_input: dict[str, Any]) -> dict[str, str]:
     """Validate circadian numeric bounds and return any field errors."""
     errors: dict[str, str] = {}
-    if int(user_input.get(CONF_MIN_KELVIN, DEFAULT_MIN_KELVIN)) >= int(
-        user_input.get(CONF_MAX_KELVIN, DEFAULT_MAX_KELVIN)
-    ):
-        errors[CONF_MIN_KELVIN] = "kelvin_range_invalid"
-    if int(user_input.get(CONF_MIN_BRIGHTNESS_PCT, DEFAULT_MIN_BRIGHTNESS_PCT)) > int(
-        user_input.get(CONF_MAX_BRIGHTNESS_PCT, DEFAULT_MAX_BRIGHTNESS_PCT)
-    ):
-        errors[CONF_MIN_BRIGHTNESS_PCT] = "brightness_range_invalid"
-    if (
-        CONF_MIN_ELEVATION in user_input
-        and CONF_MAX_ELEVATION in user_input
-        and float(user_input[CONF_MIN_ELEVATION]) >= float(user_input[CONF_MAX_ELEVATION])
-    ):
-        errors[CONF_MIN_ELEVATION] = "elevation_range_invalid"
+    if CONF_MIN_KELVIN in user_input and CONF_MAX_KELVIN in user_input:
+        if int(user_input[CONF_MIN_KELVIN]) >= int(user_input[CONF_MAX_KELVIN]):
+            errors[CONF_MIN_KELVIN] = "kelvin_range_invalid"
+    if CONF_MIN_BRIGHTNESS_PCT in user_input and CONF_MAX_BRIGHTNESS_PCT in user_input:
+        if int(user_input[CONF_MIN_BRIGHTNESS_PCT]) > int(
+            user_input[CONF_MAX_BRIGHTNESS_PCT]
+        ):
+            errors[CONF_MIN_BRIGHTNESS_PCT] = "brightness_range_invalid"
+    if CONF_MIN_ELEVATION in user_input and CONF_MAX_ELEVATION in user_input:
+        if float(user_input[CONF_MIN_ELEVATION]) >= float(user_input[CONF_MAX_ELEVATION]):
+            errors[CONF_MIN_ELEVATION] = "elevation_range_invalid"
     return errors
 
 
@@ -225,155 +212,94 @@ def _build_targets_schema(
     return vol.Schema(fields)
 
 
-def _build_schedule_schema(
-    defaults: dict[str, Any], *, full_options: bool
-) -> vol.Schema:
-    """Build schema for circadian calculation mode, curves, bounds, and schedules."""
-    fields: dict[Any, Any] = {
-        vol.Required(
-            CONF_CALCULATION_MODE,
-            default=defaults.get(CONF_CALCULATION_MODE, DEFAULT_CALCULATION_MODE),
-        ): selector.SelectSelector(
-            selector.SelectSelectorConfig(
-                options=CALCULATION_MODES,
-                mode=selector.SelectSelectorMode.DROPDOWN,
-                translation_key="calculation_mode",
-            )
-        ),
-        vol.Required(
-            CONF_CURVE_SHAPE,
-            default=defaults.get(CONF_CURVE_SHAPE, DEFAULT_CURVE_SHAPE),
-        ): selector.SelectSelector(
-            selector.SelectSelectorConfig(
-                options=CURVE_SHAPES,
-                mode=selector.SelectSelectorMode.DROPDOWN,
-                translation_key="curve_shape",
-            )
-        ),
-        vol.Required(
-            CONF_MIN_KELVIN,
-            default=defaults.get(CONF_MIN_KELVIN, DEFAULT_MIN_KELVIN),
-        ): selector.ColorTempSelector(
-            selector.ColorTempSelectorConfig(
-                unit=selector.ColorTempSelectorUnit.KELVIN, min=1500, max=4000
-            )
-        ),
-        vol.Required(
-            CONF_MAX_KELVIN,
-            default=defaults.get(CONF_MAX_KELVIN, DEFAULT_MAX_KELVIN),
-        ): selector.ColorTempSelector(
-            selector.ColorTempSelectorConfig(
-                unit=selector.ColorTempSelectorUnit.KELVIN, min=3000, max=6500
-            )
-        ),
-        vol.Required(
-            CONF_MIN_BRIGHTNESS_PCT,
-            default=defaults.get(CONF_MIN_BRIGHTNESS_PCT, DEFAULT_MIN_BRIGHTNESS_PCT),
-        ): selector.NumberSelector(
-            selector.NumberSelectorConfig(
-                min=1,
-                max=100,
-                step=1,
-                unit_of_measurement="%",
-                mode=selector.NumberSelectorMode.SLIDER,
-            )
-        ),
-        vol.Required(
-            CONF_MAX_BRIGHTNESS_PCT,
-            default=defaults.get(CONF_MAX_BRIGHTNESS_PCT, DEFAULT_MAX_BRIGHTNESS_PCT),
-        ): selector.NumberSelector(
-            selector.NumberSelectorConfig(
-                min=1,
-                max=100,
-                step=1,
-                unit_of_measurement="%",
-                mode=selector.NumberSelectorMode.SLIDER,
-            )
-        ),
-        vol.Optional(
-            CONF_TIME_MORNING_START,
-            default=defaults.get(CONF_TIME_MORNING_START, DEFAULT_TIME_MORNING_START),
-        ): selector.TimeSelector(),
-        vol.Optional(
-            CONF_TIME_PEAK_START,
-            default=defaults.get(CONF_TIME_PEAK_START, DEFAULT_TIME_PEAK_START),
-        ): selector.TimeSelector(),
-        vol.Optional(
-            CONF_TIME_PEAK_END,
-            default=defaults.get(CONF_TIME_PEAK_END, DEFAULT_TIME_PEAK_END),
-        ): selector.TimeSelector(),
-        vol.Optional(
-            CONF_TIME_EVENING_END,
-            default=defaults.get(CONF_TIME_EVENING_END, DEFAULT_TIME_EVENING_END),
-        ): selector.TimeSelector(),
-    }
-
-    if full_options:
-        fields[
-            vol.Optional(
-                CONF_MIN_ELEVATION,
-                default=defaults.get(CONF_MIN_ELEVATION, DEFAULT_MIN_ELEVATION),
-            )
-        ] = selector.NumberSelector(
-            selector.NumberSelectorConfig(
-                min=-18.0,
-                max=10.0,
-                step=0.5,
-                unit_of_measurement="°",
-                mode=selector.NumberSelectorMode.SLIDER,
-            )
-        )
-        fields[
-            vol.Optional(
-                CONF_MAX_ELEVATION,
-                default=defaults.get(CONF_MAX_ELEVATION, DEFAULT_MAX_ELEVATION),
-            )
-        ] = selector.NumberSelector(
-            selector.NumberSelectorConfig(
-                min=10.0,
-                max=75.0,
-                step=0.5,
-                unit_of_measurement="°",
-                mode=selector.NumberSelectorMode.SLIDER,
-            )
-        )
-        fields[
-            vol.Optional(
-                CONF_WINTER_HOLD_ENABLE,
-                default=defaults.get(CONF_WINTER_HOLD_ENABLE, DEFAULT_WINTER_HOLD_ENABLE),
-            )
-        ] = selector.BooleanSelector()
-        fields[
-            vol.Optional(
-                CONF_WINTER_HOLD_UNTIL,
-                default=defaults.get(CONF_WINTER_HOLD_UNTIL, DEFAULT_WINTER_HOLD_UNTIL),
-            )
-        ] = selector.TimeSelector()
-        winter_entity_default = defaults.get(CONF_WINTER_SEASON_ENTITY)
-        fields[
-            vol.Optional(
-                CONF_WINTER_SEASON_ENTITY,
-                description={"suggested_value": winter_entity_default},
-            )
-        ] = selector.EntitySelector()
-        fields[
-            vol.Optional(
-                CONF_UPDATE_INTERVAL_SECONDS,
+def _build_initial_schedule_schema(defaults: dict[str, Any]) -> vol.Schema:
+    """Build initial setup schema for circadian mode, curve, Kelvin/brightness, and times."""
+    return vol.Schema(
+        {
+            vol.Required(
+                CONF_CALCULATION_MODE,
+                default=defaults.get(CONF_CALCULATION_MODE, DEFAULT_CALCULATION_MODE),
+            ): selector.SelectSelector(
+                selector.SelectSelectorConfig(
+                    options=CALCULATION_MODES,
+                    mode=selector.SelectSelectorMode.DROPDOWN,
+                    translation_key="calculation_mode",
+                )
+            ),
+            vol.Required(
+                CONF_CURVE_SHAPE,
+                default=defaults.get(CONF_CURVE_SHAPE, DEFAULT_CURVE_SHAPE),
+            ): selector.SelectSelector(
+                selector.SelectSelectorConfig(
+                    options=CURVE_SHAPES,
+                    mode=selector.SelectSelectorMode.DROPDOWN,
+                    translation_key="curve_shape",
+                )
+            ),
+            vol.Required(
+                CONF_MIN_KELVIN,
+                default=defaults.get(CONF_MIN_KELVIN, DEFAULT_MIN_KELVIN),
+            ): selector.ColorTempSelector(
+                selector.ColorTempSelectorConfig(
+                    unit=selector.ColorTempSelectorUnit.KELVIN, min=1500, max=4000
+                )
+            ),
+            vol.Required(
+                CONF_MAX_KELVIN,
+                default=defaults.get(CONF_MAX_KELVIN, DEFAULT_MAX_KELVIN),
+            ): selector.ColorTempSelector(
+                selector.ColorTempSelectorConfig(
+                    unit=selector.ColorTempSelectorUnit.KELVIN, min=3000, max=6500
+                )
+            ),
+            vol.Required(
+                CONF_MIN_BRIGHTNESS_PCT,
                 default=defaults.get(
-                    CONF_UPDATE_INTERVAL_SECONDS, DEFAULT_UPDATE_INTERVAL_SECONDS
+                    CONF_MIN_BRIGHTNESS_PCT, DEFAULT_MIN_BRIGHTNESS_PCT
                 ),
-            )
-        ] = selector.NumberSelector(
-            selector.NumberSelectorConfig(
-                min=10,
-                max=600,
-                step=10,
-                unit_of_measurement="s",
-                mode=selector.NumberSelectorMode.BOX,
-            )
-        )
-
-    return vol.Schema(fields)
+            ): selector.NumberSelector(
+                selector.NumberSelectorConfig(
+                    min=1,
+                    max=100,
+                    step=1,
+                    unit_of_measurement="%",
+                    mode=selector.NumberSelectorMode.SLIDER,
+                )
+            ),
+            vol.Required(
+                CONF_MAX_BRIGHTNESS_PCT,
+                default=defaults.get(
+                    CONF_MAX_BRIGHTNESS_PCT, DEFAULT_MAX_BRIGHTNESS_PCT
+                ),
+            ): selector.NumberSelector(
+                selector.NumberSelectorConfig(
+                    min=1,
+                    max=100,
+                    step=1,
+                    unit_of_measurement="%",
+                    mode=selector.NumberSelectorMode.SLIDER,
+                )
+            ),
+            vol.Optional(
+                CONF_TIME_MORNING_START,
+                default=defaults.get(
+                    CONF_TIME_MORNING_START, DEFAULT_TIME_MORNING_START
+                ),
+            ): selector.TimeSelector(),
+            vol.Optional(
+                CONF_TIME_PEAK_START,
+                default=defaults.get(CONF_TIME_PEAK_START, DEFAULT_TIME_PEAK_START),
+            ): selector.TimeSelector(),
+            vol.Optional(
+                CONF_TIME_PEAK_END,
+                default=defaults.get(CONF_TIME_PEAK_END, DEFAULT_TIME_PEAK_END),
+            ): selector.TimeSelector(),
+            vol.Optional(
+                CONF_TIME_EVENING_END,
+                default=defaults.get(CONF_TIME_EVENING_END, DEFAULT_TIME_EVENING_END),
+            ): selector.TimeSelector(),
+        }
+    )
 
 
 class AdaptiveLightingConfigFlow(ConfigFlow, domain=DOMAIN):
@@ -419,7 +345,7 @@ class AdaptiveLightingConfigFlow(ConfigFlow, domain=DOMAIN):
     async def async_step_schedule(
         self, user_input: dict[str, Any] | None = None
     ) -> ConfigFlowResult:
-        """Step 2: Configure circadian curve mode, Kelvin/brightness range, and times."""
+        """Step 2: Configure initial circadian curve mode, Kelvin/brightness range, and times."""
         errors: dict[str, str] = {}
         if user_input is not None:
             errors = _validate_schedule_input(user_input)
@@ -445,7 +371,7 @@ class AdaptiveLightingConfigFlow(ConfigFlow, domain=DOMAIN):
 
         return self.async_show_form(
             step_id="schedule",
-            data_schema=_build_schedule_schema(user_input or {}, full_options=False),
+            data_schema=_build_initial_schedule_schema(user_input or {}),
             errors=errors,
         )
 
@@ -476,7 +402,6 @@ class AdaptiveLightingConfigFlow(ConfigFlow, domain=DOMAIN):
                         user_input.get(CONF_EXCLUDE_HIDDEN, DEFAULT_EXCLUDE_HIDDEN)
                     ),
                 }
-                # Keep options in sync if target keys were previously customized there
                 updated_options = dict(reconfigure_entry.options)
                 for key in (CONF_TARGET, CONF_EXCLUDE_TARGET, CONF_EXCLUDE_HIDDEN):
                     updated_options.pop(key, None)
@@ -500,12 +425,12 @@ class AdaptiveLightingConfigFlow(ConfigFlow, domain=DOMAIN):
     @staticmethod
     @callback
     def async_get_options_flow(config_entry: ConfigEntry) -> AdaptiveLightingOptionsFlow:
-        """Return the menu-driven options flow handler."""
+        """Return the streamlined menu-driven options flow handler."""
         return AdaptiveLightingOptionsFlow()
 
 
 class AdaptiveLightingOptionsFlow(OptionsFlow):
-    """Menu-driven options flow organized by functional area."""
+    """Streamlined menu-driven options flow for structural and advanced settings."""
 
     def _current_merged(self) -> dict[str, Any]:
         """Return merged data and options for displaying current values."""
@@ -519,7 +444,7 @@ class AdaptiveLightingOptionsFlow(OptionsFlow):
             step_id="init",
             menu_options=[
                 "targets_quirks",
-                "schedule_curve",
+                "schedule_solar",
                 "sleep_mode",
                 "overrides_transitions",
                 "gating_pause",
@@ -559,10 +484,10 @@ class AdaptiveLightingOptionsFlow(OptionsFlow):
             ),
         )
 
-    async def async_step_schedule_curve(
+    async def async_step_schedule_solar(
         self, user_input: dict[str, Any] | None = None
     ) -> ConfigFlowResult:
-        """Configure circadian mode, curve shape, Kelvin/brightness limits, solar, and winter hold."""
+        """Configure solar angles, winter hold enable/season entity, and periodic update interval."""
         current = self._current_merged()
         errors: dict[str, str] = {}
         if user_input is not None:
@@ -570,20 +495,9 @@ class AdaptiveLightingOptionsFlow(OptionsFlow):
             if not errors:
                 updated = {
                     **self.config_entry.options,
-                    CONF_CALCULATION_MODE: user_input[CONF_CALCULATION_MODE],
-                    CONF_CURVE_SHAPE: user_input[CONF_CURVE_SHAPE],
-                    CONF_MIN_KELVIN: int(user_input[CONF_MIN_KELVIN]),
-                    CONF_MAX_KELVIN: int(user_input[CONF_MAX_KELVIN]),
-                    CONF_MIN_BRIGHTNESS_PCT: int(user_input[CONF_MIN_BRIGHTNESS_PCT]),
-                    CONF_MAX_BRIGHTNESS_PCT: int(user_input[CONF_MAX_BRIGHTNESS_PCT]),
-                    CONF_TIME_MORNING_START: str(user_input[CONF_TIME_MORNING_START]),
-                    CONF_TIME_PEAK_START: str(user_input[CONF_TIME_PEAK_START]),
-                    CONF_TIME_PEAK_END: str(user_input[CONF_TIME_PEAK_END]),
-                    CONF_TIME_EVENING_END: str(user_input[CONF_TIME_EVENING_END]),
                     CONF_MIN_ELEVATION: float(user_input[CONF_MIN_ELEVATION]),
                     CONF_MAX_ELEVATION: float(user_input[CONF_MAX_ELEVATION]),
                     CONF_WINTER_HOLD_ENABLE: bool(user_input[CONF_WINTER_HOLD_ENABLE]),
-                    CONF_WINTER_HOLD_UNTIL: str(user_input[CONF_WINTER_HOLD_UNTIL]),
                     CONF_WINTER_SEASON_ENTITY: user_input.get(CONF_WINTER_SEASON_ENTITY),
                     CONF_UPDATE_INTERVAL_SECONDS: int(
                         user_input[CONF_UPDATE_INTERVAL_SECONDS]
@@ -591,16 +505,68 @@ class AdaptiveLightingOptionsFlow(OptionsFlow):
                 }
                 return self.async_create_entry(title="", data=updated)
 
+        schema = vol.Schema(
+            {
+                vol.Optional(
+                    CONF_MIN_ELEVATION,
+                    default=current.get(CONF_MIN_ELEVATION, DEFAULT_MIN_ELEVATION),
+                ): selector.NumberSelector(
+                    selector.NumberSelectorConfig(
+                        min=-18.0,
+                        max=10.0,
+                        step=0.5,
+                        unit_of_measurement="°",
+                        mode=selector.NumberSelectorMode.SLIDER,
+                    )
+                ),
+                vol.Optional(
+                    CONF_MAX_ELEVATION,
+                    default=current.get(CONF_MAX_ELEVATION, DEFAULT_MAX_ELEVATION),
+                ): selector.NumberSelector(
+                    selector.NumberSelectorConfig(
+                        min=10.0,
+                        max=75.0,
+                        step=0.5,
+                        unit_of_measurement="°",
+                        mode=selector.NumberSelectorMode.SLIDER,
+                    )
+                ),
+                vol.Optional(
+                    CONF_WINTER_HOLD_ENABLE,
+                    default=current.get(
+                        CONF_WINTER_HOLD_ENABLE, DEFAULT_WINTER_HOLD_ENABLE
+                    ),
+                ): selector.BooleanSelector(),
+                vol.Optional(
+                    CONF_WINTER_SEASON_ENTITY,
+                    description={
+                        "suggested_value": current.get(CONF_WINTER_SEASON_ENTITY)
+                    },
+                ): selector.EntitySelector(),
+                vol.Optional(
+                    CONF_UPDATE_INTERVAL_SECONDS,
+                    default=current.get(
+                        CONF_UPDATE_INTERVAL_SECONDS, DEFAULT_UPDATE_INTERVAL_SECONDS
+                    ),
+                ): selector.NumberSelector(
+                    selector.NumberSelectorConfig(
+                        min=10,
+                        max=600,
+                        step=10,
+                        unit_of_measurement="s",
+                        mode=selector.NumberSelectorMode.BOX,
+                    )
+                ),
+            }
+        )
         return self.async_show_form(
-            step_id="schedule_curve",
-            data_schema=_build_schedule_schema(user_input or current, full_options=True),
-            errors=errors,
+            step_id="schedule_solar", data_schema=schema, errors=errors
         )
 
     async def async_step_sleep_mode(
         self, user_input: dict[str, Any] | None = None
     ) -> ConfigFlowResult:
-        """Configure sleep entity binding, sleep color/RGB, brightness, non-RGB policy, and exclusions."""
+        """Configure sleep entity binding, color mode, RGB color, transition, non-RGB policy, and exclusions."""
         current = self._current_merged()
         if user_input is not None:
             updated = {
@@ -610,9 +576,7 @@ class AdaptiveLightingOptionsFlow(OptionsFlow):
                     user_input.get(CONF_SLEEP_STATES)
                 ),
                 CONF_SLEEP_COLOR_MODE: user_input[CONF_SLEEP_COLOR_MODE],
-                CONF_SLEEP_KELVIN: int(user_input[CONF_SLEEP_KELVIN]),
                 CONF_SLEEP_RGB_COLOR: list(user_input[CONF_SLEEP_RGB_COLOR]),
-                CONF_SLEEP_BRIGHTNESS_PCT: int(user_input[CONF_SLEEP_BRIGHTNESS_PCT]),
                 CONF_SLEEP_TURN_ON_TRANSITION_SECONDS: float(
                     user_input[CONF_SLEEP_TURN_ON_TRANSITION_SECONDS]
                 ),
@@ -646,33 +610,11 @@ class AdaptiveLightingOptionsFlow(OptionsFlow):
                     )
                 ),
                 vol.Required(
-                    CONF_SLEEP_KELVIN,
-                    default=current.get(CONF_SLEEP_KELVIN, DEFAULT_SLEEP_KELVIN),
-                ): selector.ColorTempSelector(
-                    selector.ColorTempSelectorConfig(
-                        unit=selector.ColorTempSelectorUnit.KELVIN, min=1500, max=2700
-                    )
-                ),
-                vol.Required(
                     CONF_SLEEP_RGB_COLOR,
                     default=list(
                         current.get(CONF_SLEEP_RGB_COLOR, DEFAULT_SLEEP_RGB_COLOR)
                     ),
                 ): selector.ColorRGBSelector(),
-                vol.Required(
-                    CONF_SLEEP_BRIGHTNESS_PCT,
-                    default=current.get(
-                        CONF_SLEEP_BRIGHTNESS_PCT, DEFAULT_SLEEP_BRIGHTNESS_PCT
-                    ),
-                ): selector.NumberSelector(
-                    selector.NumberSelectorConfig(
-                        min=1,
-                        max=30,
-                        step=1,
-                        unit_of_measurement="%",
-                        mode=selector.NumberSelectorMode.SLIDER,
-                    )
-                ),
                 vol.Required(
                     CONF_SLEEP_TURN_ON_TRANSITION_SECONDS,
                     default=current.get(
@@ -711,7 +653,7 @@ class AdaptiveLightingOptionsFlow(OptionsFlow):
     async def async_step_overrides_transitions(
         self, user_input: dict[str, Any] | None = None
     ) -> ConfigFlowResult:
-        """Configure turn-on attribute policy, transitions, and manual override detection."""
+        """Configure turn-on policy, transition enable flag, tolerances, and manual override policies."""
         current = self._current_merged()
         if user_input is not None:
             updated = {
@@ -719,12 +661,6 @@ class AdaptiveLightingOptionsFlow(OptionsFlow):
                 CONF_TURN_ON_ATTRIBUTE_POLICY: user_input[CONF_TURN_ON_ATTRIBUTE_POLICY],
                 CONF_TURN_ON_TRANSITION_ENABLE: bool(
                     user_input[CONF_TURN_ON_TRANSITION_ENABLE]
-                ),
-                CONF_TURN_ON_TRANSITION_SECONDS: float(
-                    user_input[CONF_TURN_ON_TRANSITION_SECONDS]
-                ),
-                CONF_ADAPTATION_TRANSITION_SECONDS: float(
-                    user_input[CONF_ADAPTATION_TRANSITION_SECONDS]
                 ),
                 CONF_MANUAL_OVERRIDE_DETECTION: bool(
                     user_input[CONF_MANUAL_OVERRIDE_DETECTION]
@@ -764,36 +700,6 @@ class AdaptiveLightingOptionsFlow(OptionsFlow):
                         CONF_TURN_ON_TRANSITION_ENABLE, DEFAULT_TURN_ON_TRANSITION_ENABLE
                     ),
                 ): selector.BooleanSelector(),
-                vol.Required(
-                    CONF_TURN_ON_TRANSITION_SECONDS,
-                    default=current.get(
-                        CONF_TURN_ON_TRANSITION_SECONDS,
-                        DEFAULT_TURN_ON_TRANSITION_SECONDS,
-                    ),
-                ): selector.NumberSelector(
-                    selector.NumberSelectorConfig(
-                        min=0.0,
-                        max=10.0,
-                        step=0.2,
-                        unit_of_measurement="s",
-                        mode=selector.NumberSelectorMode.SLIDER,
-                    )
-                ),
-                vol.Required(
-                    CONF_ADAPTATION_TRANSITION_SECONDS,
-                    default=current.get(
-                        CONF_ADAPTATION_TRANSITION_SECONDS,
-                        DEFAULT_ADAPTATION_TRANSITION_SECONDS,
-                    ),
-                ): selector.NumberSelector(
-                    selector.NumberSelectorConfig(
-                        min=0.0,
-                        max=300.0,
-                        step=5.0,
-                        unit_of_measurement="s",
-                        mode=selector.NumberSelectorMode.SLIDER,
-                    )
-                ),
                 vol.Required(
                     CONF_MANUAL_OVERRIDE_DETECTION,
                     default=current.get(

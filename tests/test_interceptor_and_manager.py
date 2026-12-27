@@ -1,4 +1,4 @@
-"""Unit tests for zero-flash interception, override state machine, bindings, and services."""
+"""Unit tests for zero-flash interception, hardware groups, batching, transitions, and services."""
 
 from __future__ import annotations
 
@@ -8,6 +8,7 @@ from typing import Any
 import unittest
 
 from tests.ha_stubs import (
+    StubAreaEntry,
     StubContext,
     StubEntityEntry,
     StubHomeAssistant,
@@ -37,7 +38,7 @@ from custom_components.mj_adaptive_lighting.services import (  # noqa: E402
 
 
 class TestInterceptorAndManager(unittest.IsolatedAsyncioTestCase):
-    """End-to-end async tests for interception, quirks, overrides, bindings, and services."""
+    """End-to-end async tests for interception, smart groups, batching, transitions, and services."""
 
     async def asyncSetUp(self) -> None:
         # Midday peak: 13:00 UTC -> 4000K, 100%
@@ -182,6 +183,50 @@ class TestInterceptorAndManager(unittest.IsolatedAsyncioTestCase):
         await self.manager.async_shutdown()
         set_stub_now(None)
 
+    def _register_zha_bathroom_group(self) -> None:
+        """Helper to add a 3-spot ZHA hardware multicast group to the test hass."""
+        self.hass.area_registry.add(StubAreaEntry(id="bathroom", name="Bathroom"))
+        self.hass.entity_registry.add(
+            StubEntityEntry(
+                entity_id="light.bath_spots",
+                area_id="bathroom",
+                labels={"adaptive"},
+                platform="zha",
+            )
+        )
+        for idx in (1, 2, 3):
+            eid = f"light.bath_{idx}"
+            self.hass.entity_registry.add(
+                StubEntityEntry(
+                    entity_id=eid,
+                    area_id="bathroom",
+                    labels={"adaptive"},
+                    platform="zha",
+                )
+            )
+            self.hass.states.async_set(
+                eid,
+                "off",
+                {
+                    "supported_color_modes": ["color_temp"],
+                    "min_color_temp_kelvin": 2000,
+                    "max_color_temp_kelvin": 6500,
+                },
+                fire_event=False,
+            )
+        self.hass.states.async_set(
+            "light.bath_spots",
+            "off",
+            {
+                "supported_color_modes": ["color_temp"],
+                "min_color_temp_kelvin": 2000,
+                "max_color_temp_kelvin": 6500,
+                "group_entities": ["light.bath_1", "light.bath_2", "light.bath_3"],
+            },
+            fire_event=False,
+        )
+        self.manager.refresh_targets()
+
     async def test_zero_flash_turn_on_works_even_when_zone_home_is_zero(self) -> None:
         """Presence gating must NEVER block active light.turn_on calls."""
         self.assertTrue(self.hub.interceptor_active)
@@ -192,7 +237,6 @@ class TestInterceptorAndManager(unittest.IsolatedAsyncioTestCase):
             blocking=True,
         )
 
-        # Expect 3 single-shot calls: unmanaged passthrough, dining_up with transition, matter_lamp without transition
         by_entity = {
             tuple(data["entity_id"]): data
             for svc, data, _ in self.recorded_light_calls
@@ -241,6 +285,270 @@ class TestInterceptorAndManager(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(on_calls[0]["entity_id"], ["light.matter_lamp"])
         self.assertEqual(on_calls[0]["color_temp_kelvin"], 4000)
 
+    async def test_redundant_hardware_group_child_suppression_on_mixed_turn_on(self) -> None:
+        """Calling turn_on with both a ZHA group and its members sends only 1 multicast call."""
+        self._register_zha_bathroom_group()
+        await self.hass.services.async_call(
+            "light",
+            "turn_on",
+            {"entity_id": ["light.bath_spots", "light.bath_1", "light.bath_2", "light.bath_3"]},
+            blocking=True,
+        )
+        turn_on_calls = [d for s, d, _ in self.recorded_light_calls if s == "turn_on"]
+        self.assertEqual(len(turn_on_calls), 1)
+        self.assertEqual(turn_on_calls[0]["entity_id"], ["light.bath_spots"])
+        self.assertEqual(turn_on_calls[0]["brightness_pct"], 100)
+        self.assertEqual(turn_on_calls[0]["color_temp_kelvin"], 4000)
+
+    async def test_single_member_bare_turn_on_adapts_member(self) -> None:
+        """Turning on a single hardware-group member bulb adapts it cleanly."""
+        self._register_zha_bathroom_group()
+        await self.hass.services.async_call(
+            "light",
+            "turn_on",
+            {"entity_id": "light.bath_1"},
+            blocking=True,
+        )
+        turn_on_calls = [d for s, d, _ in self.recorded_light_calls if s == "turn_on"]
+        self.assertEqual(len(turn_on_calls), 1)
+        self.assertEqual(turn_on_calls[0]["entity_id"], ["light.bath_1"])
+        self.assertEqual(turn_on_calls[0]["brightness_pct"], 100)
+        self.assertEqual(turn_on_calls[0]["color_temp_kelvin"], 4000)
+
+    async def test_dynamic_multicast_to_sibling_unicast_fallback_and_recovery(self) -> None:
+        """Overriding 1 member switches group adaptation to non-overridden siblings, then back."""
+        self._register_zha_bathroom_group()
+        self.hass.states.async_set("zone.home", "1", fire_event=False)
+
+        # Turn on entire bathroom ZHA group at midday (4000K, 100%)
+        for eid in ("light.bath_spots", "light.bath_1", "light.bath_2", "light.bath_3"):
+            self.hass.states.async_set(
+                eid,
+                "on",
+                {
+                    "supported_color_modes": ["color_temp"],
+                    "min_color_temp_kelvin": 2000,
+                    "max_color_temp_kelvin": 6500,
+                    "brightness": 255,
+                    "color_temp_kelvin": 4000,
+                    "group_entities": (
+                        ["light.bath_1", "light.bath_2", "light.bath_3"]
+                        if eid == "light.bath_spots"
+                        else None
+                    ),
+                },
+                fire_event=False,
+            )
+
+        # User manually dims bath_1 to 30%
+        await self.hass.services.async_call(
+            "light",
+            "turn_on",
+            {"entity_id": "light.bath_1", "brightness_pct": 30},
+            blocking=True,
+        )
+        self.assertIn("light.bath_1", self.manager.get_overrides_map())
+        self.assertNotIn("light.bath_spots", self.manager.get_overrides_map())
+
+        # Evening arrives (21:15 UTC -> warmer Kelvin, dimmer brightness)
+        set_stub_now(datetime(2026, 12, 27, 21, 15, tzinfo=timezone.utc))
+        self.recorded_light_calls.clear()
+        await self.manager._async_handle_periodic_tick(None)
+
+        # Must NOT send multicast to light.bath_spots; must batch siblings bath_2 + bath_3
+        turn_on_calls = [d for s, d, _ in self.recorded_light_calls if s == "turn_on"]
+        self.assertEqual(len(turn_on_calls), 1)
+        self.assertEqual(
+            sorted(turn_on_calls[0]["entity_id"]), ["light.bath_2", "light.bath_3"]
+        )
+
+        # Turn bath_1 off (ZHA group state now reflects remaining on siblings bath_2 & bath_3)
+        self.hass.states.async_set("light.bath_1", "off", {}, fire_event=True)
+        bath_2_st = self.hass.states.get("light.bath_2")
+        assert bath_2_st is not None
+        self.hass.states.async_set(
+            "light.bath_spots",
+            "on",
+            {
+                **bath_2_st.attributes,
+                "group_entities": ["light.bath_1", "light.bath_2", "light.bath_3"],
+            },
+            fire_event=False,
+        )
+        self.assertTrue(len(self.hass.scheduled_callbacks) >= 1)
+        _, cb, _ = self.hass.scheduled_callbacks[-1]
+        cb(None)
+        self.assertEqual(self.manager.get_overrides_map(), {})
+
+        # Next periodic tick (5 min later) returns to single-packet multicast on light.bath_spots!
+        set_stub_now(datetime(2026, 12, 27, 21, 20, tzinfo=timezone.utc))
+        self.recorded_light_calls.clear()
+        await self.manager._async_handle_periodic_tick(None)
+        turn_on_calls = [d for s, d, _ in self.recorded_light_calls if s == "turn_on"]
+        self.assertEqual(len(turn_on_calls), 1)
+        self.assertEqual(turn_on_calls[0]["entity_id"], ["light.bath_spots"])
+
+    async def test_dynamic_payload_batching_groups_identical_commands(self) -> None:
+        """Lights sharing identical target payload batch into a single light.turn_on call."""
+        for eid, max_k in (
+            ("light.batch_a", 6500),
+            ("light.batch_b", 6500),
+            ("light.clamped_warm", 3000),
+        ):
+            self.hass.entity_registry.add(
+                StubEntityEntry(entity_id=eid, labels={"adaptive"})
+            )
+            self.hass.states.async_set(
+                eid,
+                "on",
+                {
+                    "supported_color_modes": ["color_temp"],
+                    "min_color_temp_kelvin": 2000,
+                    "max_color_temp_kelvin": max_k,
+                    "brightness": 80,
+                    "color_temp_kelvin": 2400,
+                },
+                fire_event=False,
+            )
+        self.hass.states.async_set(
+            "light.dining_up",
+            "on",
+            {
+                "supported_color_modes": ["color_temp"],
+                "min_color_temp_kelvin": 2000,
+                "max_color_temp_kelvin": 6500,
+                "brightness": 80,
+                "color_temp_kelvin": 2400,
+            },
+            fire_event=False,
+        )
+        self.manager.refresh_targets()
+        self.recorded_light_calls.clear()
+
+        await self.manager.async_apply(transition=2.0, is_mode_transition=True)
+
+        turn_on_calls = [d for s, d, _ in self.recorded_light_calls if s == "turn_on"]
+        self.assertEqual(len(turn_on_calls), 2)
+        buckets = {tuple(sorted(call["entity_id"])): call for call in turn_on_calls}
+        self.assertIn(("light.batch_a", "light.batch_b", "light.dining_up"), buckets)
+        self.assertEqual(
+            buckets[("light.batch_a", "light.batch_b", "light.dining_up")][
+                "color_temp_kelvin"
+            ],
+            4000,
+        )
+        self.assertIn(("light.clamped_warm",), buckets)
+        self.assertEqual(buckets[("light.clamped_warm",)]["color_temp_kelvin"], 3000)
+
+    async def test_periodic_transition_clamping_and_range_aware_drift_protection(self) -> None:
+        """Periodic transition clamps to 80% of interval; in-range reports do not false-override."""
+        self.hass.states.async_set("zone.home", "1", fire_event=False)
+        # Set evening time (21:15 UTC -> ~55% brightness, ~3100K) while light is at 100%, 4000K
+        set_stub_now(datetime(2026, 12, 27, 21, 15, tzinfo=timezone.utc))
+        self.hass.states.async_set(
+            "light.dining_up",
+            "on",
+            {
+                "supported_color_modes": ["color_temp"],
+                "min_color_temp_kelvin": 2000,
+                "max_color_temp_kelvin": 6500,
+                "brightness": 255,
+                "color_temp_kelvin": 4000,
+            },
+            fire_event=False,
+        )
+
+        # update_interval_seconds=60, adaptation_transition_seconds=60.0 -> clamped to 48.0s
+        await self.manager._async_handle_periodic_tick(None)
+        self.assertEqual(len(self.recorded_light_calls), 1)
+        sent = self.recorded_light_calls[0][1]
+        self.assertEqual(sent["transition"], 48.0)
+        target_pct = sent["brightness_pct"]
+        target_k = sent["color_temp_kelvin"]
+
+        # Mid-transition state report inside [target, start] must NOT trigger false override
+        mid_pct = round((100 + target_pct) / 2)
+        mid_k = round((4000 + target_k) / 2)
+        self.hass.states.async_set(
+            "light.dining_up",
+            "on",
+            {
+                "supported_color_modes": ["color_temp"],
+                "brightness": round(mid_pct * 2.55),
+                "color_temp_kelvin": mid_k,
+            },
+            context=StubContext(),
+            fire_event=True,
+        )
+        self.assertEqual(self.manager.get_overrides_map(), {})
+
+        # Sudden manual jump far outside the transition range triggers override immediately!
+        self.hass.states.async_set(
+            "light.dining_up",
+            "on",
+            {
+                "supported_color_modes": ["color_temp"],
+                "brightness": round(10 * 2.55),
+                "color_temp_kelvin": mid_k,
+            },
+            context=StubContext(),
+            fire_event=True,
+        )
+        self.assertEqual(
+            self.manager.get_overrides_map(),
+            {"light.dining_up": {"brightness": True, "color": False}},
+        )
+
+    async def test_post_startup_sync_on_homeassistant_started(self) -> None:
+        """Manager refreshes late-loading hardware groups and syncs on lights on HA start."""
+        await self.manager.async_shutdown()
+        self.recorded_light_calls.clear()
+
+        self.hass.is_running = False
+        self.hass.entity_registry.add(
+            StubEntityEntry(
+                entity_id="light.late_spots",
+                labels={"adaptive"},
+                platform="zha",
+            )
+        )
+        # Before startup finishes, group_entities is not populated yet
+        self.hass.states.async_set("light.late_spots", "off", {}, fire_event=False)
+        self.hass.states.async_set(
+            "light.dining_up",
+            "on",
+            {
+                "supported_color_modes": ["color_temp"],
+                "brightness": 50,
+                "color_temp_kelvin": 2200,
+            },
+            fire_event=False,
+        )
+
+        self.manager = AdaptiveLightingManager(
+            self.hass, "entry_house", self.config, self.hub
+        )
+        await self.manager.async_start()
+        self.assertNotIn("light.late_spots", self.manager.resolved_targets.hardware_groups)
+
+        # ZHA finishes initializing group_entities and HA fires homeassistant_started
+        self.hass.states.async_set(
+            "light.late_spots",
+            "off",
+            {"group_entities": ["light.late_1", "light.late_2"]},
+            fire_event=False,
+        )
+        self.hass.bus.async_fire("homeassistant_started")
+        await asyncio.sleep(0.05)
+
+        self.assertIn("light.late_spots", self.manager.resolved_targets.hardware_groups)
+        self.assertTrue(
+            any(
+                s == "turn_on" and "light.dining_up" in d.get("entity_id", [])
+                for s, d, _ in self.recorded_light_calls
+            )
+        )
+
     async def test_periodic_tick_respects_presence_gating(self) -> None:
         self.hass.states.async_set(
             "light.dining_up",
@@ -258,7 +566,6 @@ class TestInterceptorAndManager(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(len(self.recorded_light_calls), 1)
 
     async def test_external_turn_on_adapts_immediately_without_false_override(self) -> None:
-        # Simulate physical Zigbee switch turning on light.dining_up at stale night setting
         self.hass.states.async_set(
             "light.dining_up",
             "on",
@@ -276,7 +583,6 @@ class TestInterceptorAndManager(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(self.manager.get_overrides_map(), {})
 
     async def test_manual_override_and_per_light_off_clear_timer(self) -> None:
-        # Turn on with explicit brightness -> keep_explicit locks brightness, adapts Kelvin
         await self.hass.services.async_call(
             "light",
             "turn_on",
@@ -288,19 +594,16 @@ class TestInterceptorAndManager(unittest.IsolatedAsyncioTestCase):
             overrides, {"light.dining_up": {"brightness": True, "color": False}}
         )
 
-        # Turn light off -> schedules individual 2s timer
         self.hass.states.async_set("light.dining_up", "off", {}, fire_event=True)
         self.assertEqual(len(self.hass.scheduled_callbacks), 1)
         delay, cb, cancelled = self.hass.scheduled_callbacks[0]
         self.assertEqual(delay, 2.0)
         self.assertFalse(cancelled)
 
-        # Fire timer while still off -> clears override
         cb(None)
         self.assertEqual(self.manager.get_overrides_map(), {})
 
     async def test_sleep_last_writer_wins_and_independent_pause(self) -> None:
-        # Turn on dining_up (RGB) and ikea_ceiling (Kelvin-only)
         self.hass.states.async_set(
             "light.dining_up",
             "on",
@@ -319,24 +622,20 @@ class TestInterceptorAndManager(unittest.IsolatedAsyncioTestCase):
             fire_event=False,
         )
 
-        # House mode -> Night activates sleep mode
         self.hass.states.async_set("input_select.house_mode", "Night", fire_event=True)
         await asyncio.sleep(0.05)
         self.assertTrue(self.manager.sleep_mode)
         self.assertTrue(self.manager.snapshot.is_sleep_rgb_active)
 
-        # Manual toggle off stays off until next Night transition
         await self.manager.async_set_sleep_mode(False, apply_now=False)
         self.assertFalse(self.manager.sleep_mode)
 
-        # Disable master switch manually, then enter and exit Cleaning pause
         await self.manager.async_set_enabled(False, apply_now=False)
         self.hass.states.async_set("input_select.house_mode", "Cleaning", fire_event=True)
         self.assertTrue(self.manager.is_paused)
         self.assertEqual(self.manager.pause_reason, "Cleaning")
         self.hass.states.async_set("input_select.house_mode", "Day", fire_event=True)
         self.assertFalse(self.manager.is_paused)
-        # Master switch MUST remain disabled after Cleaning ends!
         self.assertFalse(self.manager.enabled)
 
     async def test_services_validation_and_unload_restores_interceptor(self) -> None:
@@ -374,7 +673,6 @@ class TestInterceptorAndManager(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(len(self.recorded_light_calls), 1)
         self.assertEqual(self.recorded_light_calls[0][1]["transition"], 1.0)
 
-        # Shutting down last entry cleanly uninstalls interceptor
         await self.manager.async_shutdown()
         self.assertFalse(self.hub.interceptor_active)
 
@@ -411,7 +709,6 @@ class TestInterceptorAndManager(unittest.IsolatedAsyncioTestCase):
         )
         await self.manager.async_start()
 
-        # 1. Bare turn-on -> injects circadian brightness_pct + color_temp_kelvin into params
         await self.hass.services.async_call(
             "light", "turn_on", {"entity_id": "light.dining_up"}, blocking=True
         )
@@ -420,7 +717,6 @@ class TestInterceptorAndManager(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(params["brightness_pct"], 100)
         self.assertEqual(params["color_temp_kelvin"], 4000)
 
-        # 2. Explicit brightness dim -> detects brightness inside params, sets override
         self.recorded_light_calls.clear()
         await self.hass.services.async_call(
             "light",
@@ -434,10 +730,8 @@ class TestInterceptorAndManager(unittest.IsolatedAsyncioTestCase):
         )
         dim_params = self.recorded_light_calls[0][1]["params"]
         self.assertEqual(dim_params["brightness_pct"], 46)
-        # Default manual_override_policy is stop_all, so color is left untouched when brightness is overridden
         self.assertNotIn("color_temp_kelvin", dim_params)
 
-        # 3. Unmanaged light passthrough -> does not double-validate params
         self.recorded_light_calls.clear()
         await self.hass.services.async_call(
             "light", "turn_on", {"entity_id": "light.unmanaged_candle"}, blocking=True

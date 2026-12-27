@@ -10,6 +10,7 @@ from homeassistant.core import HomeAssistant
 from homeassistant.helpers.entity_platform import AddEntitiesCallback
 
 from . import AdaptiveLightingConfigEntry
+from .const import SENSOR_KELVIN_ROUNDING_STEP
 from .entity import AdaptiveLightingEntity
 from .manager import AdaptiveLightingManager
 
@@ -34,7 +35,7 @@ async def async_setup_entry(
 
 
 class AdaptiveLightingColorTempSensor(AdaptiveLightingEntity, SensorEntity):
-    """Current circadian target color temperature in Kelvin."""
+    """Current circadian target color temperature in Kelvin (rounded to 5 K steps)."""
 
     _attr_icon = "mdi:thermometer-lines"
     _attr_native_unit_of_measurement = "K"
@@ -46,14 +47,16 @@ class AdaptiveLightingColorTempSensor(AdaptiveLightingEntity, SensorEntity):
 
     @property
     def native_value(self) -> int:
-        """Return target color temperature in Kelvin."""
-        return self._manager.snapshot.color_temp_kelvin
+        """Return target color temperature rounded to nearest 5 K to minimize recorder churn."""
+        raw = self._manager.snapshot.color_temp_kelvin
+        return int(round(raw / SENSOR_KELVIN_ROUNDING_STEP) * SENSOR_KELVIN_ROUNDING_STEP)
 
     @property
     def extra_state_attributes(self) -> dict[str, Any]:
         """Return sleep RGB target details alongside Kelvin."""
         snap = self._manager.snapshot
         return {
+            "exact_kelvin": snap.color_temp_kelvin,
             "sleep_mode": snap.is_sleep_active,
             "sleep_rgb_active": snap.is_sleep_rgb_active,
             "rgb_color": list(snap.rgb_color),
@@ -83,7 +86,7 @@ class AdaptiveLightingBrightnessSensor(AdaptiveLightingEntity, SensorEntity):
 
 
 class AdaptiveLightingProgressSensor(AdaptiveLightingEntity, SensorEntity):
-    """Current circadian curve progress percentage (0..100%)."""
+    """Current circadian curve progress percentage (integer 0..100%)."""
 
     _attr_icon = "mdi:chart-bell-curve"
     _attr_native_unit_of_measurement = PERCENTAGE
@@ -95,9 +98,9 @@ class AdaptiveLightingProgressSensor(AdaptiveLightingEntity, SensorEntity):
         super().__init__(manager, "circadian_progress")
 
     @property
-    def native_value(self) -> float:
-        """Return curve progress as a rounded percentage."""
-        return round(self._manager.snapshot.progress_factor * 100.0, 1)
+    def native_value(self) -> int:
+        """Return curve progress rounded to whole percent to minimize recorder churn."""
+        return int(round(self._manager.snapshot.progress_factor * 100.0))
 
 
 class AdaptiveLightingManualOverridesSensor(AdaptiveLightingEntity, SensorEntity):
@@ -113,16 +116,17 @@ class AdaptiveLightingManualOverridesSensor(AdaptiveLightingEntity, SensorEntity
 
     @property
     def native_value(self) -> int:
-        """Return number of managed lights currently locked by manual overrides."""
+        """Return number of managed lights and members currently locked by manual overrides."""
         return len(self._manager.get_overrides_map())
 
     @property
     def extra_state_attributes(self) -> dict[str, Any]:
-        """Expose detailed override map, managed lights, and quirk sets."""
+        """Expose detailed override map, managed lights, hardware groups, and quirk sets."""
         resolved = self._manager.resolved_targets
         return {
             "overrides": self._manager.get_overrides_map(),
             "managed_lights": list(resolved.managed_lights),
+            "hardware_groups": sorted(resolved.hardware_groups),
             "split_lights": sorted(resolved.split_lights),
             "no_transition_lights": sorted(resolved.no_transition_lights),
             "sleep_excluded_lights": sorted(resolved.sleep_excluded_lights),

@@ -56,7 +56,7 @@
         "description": "Select a settings section to configure.",
         "menu_options": {
           "targets_quirks": "Targets and hardware quirks",
-          "schedule_curve": "Circadian schedule and curve",
+          "schedule_solar": "Solar elevation, winter hold, and interval",
           "sleep_mode": "Sleep mode",
           "overrides_transitions": "Transitions and manual overrides",
           "gating_pause": "Pause and presence gating"
@@ -75,38 +75,25 @@
           "no_transition_target": "No-transition lights"
         }
       },
-      "schedule_curve": {
-        "title": "Circadian schedule and curve",
-        "description": "Adjust calculation mode, mathematical curve, Kelvin/brightness limits, solar angles, winter hold, and update interval.",
+      "schedule_solar": {
+        "title": "Solar elevation, winter hold, and interval",
+        "description": "Configure solar elevation thresholds, winter afternoon hold, optional season entity, and periodic update interval. Adjust mode, curve, Kelvin, brightness, and times directly via the profile configuration entities.",
         "data": {
-          "calculation_mode": "Calculation mode",
-          "curve_shape": "Curve shape",
-          "min_kelvin": "Minimum color temperature",
-          "max_kelvin": "Maximum color temperature",
-          "min_brightness_pct": "Minimum brightness",
-          "max_brightness_pct": "Maximum brightness",
-          "time_morning_start": "Morning start time",
-          "time_peak_start": "Morning peak time",
-          "time_peak_end": "Evening wind-down start",
-          "time_evening_end": "Evening wind-down end",
           "min_elevation": "Minimum solar elevation",
           "max_elevation": "Maximum solar elevation",
           "winter_hold_enable": "Enable winter afternoon hold",
-          "winter_hold_until": "Hold daylight until",
           "winter_season_entity": "Winter season entity (optional)",
           "update_interval_seconds": "Periodic update interval"
         }
       },
       "sleep_mode": {
         "title": "Sleep mode",
-        "description": "Bind sleep mode to an entity state (last-writer-wins with the sleep mode switch) and configure sleep color and brightness.",
+        "description": "Bind sleep mode to an entity state (last-writer-wins with the sleep mode switch) and configure sleep color mode, RGB color, and exclusions. Adjust sleep Kelvin and brightness directly via configuration entities.",
         "data": {
           "sleep_entity": "Sleep mode trigger entity (optional)",
           "sleep_states": "Sleep trigger states (comma-separated)",
           "sleep_color_mode": "Sleep color mode",
-          "sleep_kelvin": "Sleep color temperature",
           "sleep_rgb_color": "Sleep RGB color",
-          "sleep_brightness_pct": "Sleep brightness",
           "sleep_turn_on_transition_seconds": "Sleep turn-on transition",
           "sleep_non_rgb_policy": "Non-RGB light policy in sleep RGB mode",
           "sleep_exclude_target": "Sleep excluded lights"
@@ -114,12 +101,10 @@
       },
       "overrides_transitions": {
         "title": "Transitions and manual overrides",
-        "description": "Configure turn-on attribute preservation, transition durations, and manual override detection.",
+        "description": "Configure turn-on attribute preservation, drift tolerances, and manual override policies. Adjust turn-on and adaptation transition durations directly via configuration entities.",
         "data": {
           "turn_on_attribute_policy": "Turn-on attribute policy",
           "turn_on_transition_enable": "Enable turn-on transition",
-          "turn_on_transition_seconds": "Turn-on transition",
-          "adaptation_transition_seconds": "Adaptation transition",
           "manual_override_detection": "Detect manual adjustments",
           "brightness_tolerance_pct": "Brightness drift tolerance",
           "kelvin_tolerance": "Kelvin drift tolerance",
@@ -231,6 +216,69 @@
       "reset_manual_overrides": {
         "name": "Reset manual overrides"
       }
+    },
+    "number": {
+      "min_kelvin": {
+        "name": "Minimum color temperature"
+      },
+      "max_kelvin": {
+        "name": "Maximum color temperature"
+      },
+      "min_brightness_pct": {
+        "name": "Minimum brightness"
+      },
+      "max_brightness_pct": {
+        "name": "Maximum brightness"
+      },
+      "sleep_kelvin": {
+        "name": "Sleep color temperature"
+      },
+      "sleep_brightness_pct": {
+        "name": "Sleep brightness"
+      },
+      "turn_on_transition_seconds": {
+        "name": "Turn-on transition"
+      },
+      "adaptation_transition_seconds": {
+        "name": "Adaptation transition"
+      }
+    },
+    "select": {
+      "calculation_mode": {
+        "name": "Calculation mode",
+        "state": {
+          "time": "Time schedule",
+          "hybrid_winter": "Hybrid winter",
+          "sun": "Solar elevation"
+        }
+      },
+      "curve_shape": {
+        "name": "Curve shape",
+        "state": {
+          "sinusoidal": "Sinusoidal",
+          "sigmoid": "Sigmoid",
+          "linear": "Linear",
+          "logarithmic": "Logarithmic",
+          "quintic": "Quintic"
+        }
+      }
+    },
+    "time": {
+      "time_morning_start": {
+        "name": "Morning start time"
+      },
+      "time_peak_start": {
+        "name": "Morning peak time"
+      },
+      "time_peak_end": {
+        "name": "Evening wind-down start"
+      },
+      "time_evening_end": {
+        "name": "Evening wind-down end"
+      },
+      "winter_hold_until": {
+        "name": "Winter hold until"
+      }
     }
   },
   "services": {
@@ -317,6 +365,12 @@
     },
     "missing_manual_control_flag": {
       "message": "Specify at least one of 'brightness' or 'color' when calling set_manual_control."
+    },
+    "kelvin_range_invalid": {
+      "message": "Minimum color temperature must be lower than maximum color temperature."
+    },
+    "brightness_range_invalid": {
+      "message": "Minimum brightness cannot exceed maximum brightness."
     }
   }
 }

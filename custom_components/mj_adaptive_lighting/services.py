@@ -96,6 +96,10 @@ def _resolve_target_managers(
         for entity_id in normalized_entities:
             owner = hub.get_owner_manager(entity_id)
             if owner is None:
+                parent_group = hub.get_member_parent(entity_id)
+                if parent_group is not None:
+                    owner = hub.get_owner_manager(parent_group)
+            if owner is None:
                 unmanaged.append(entity_id)
             else:
                 grouped.setdefault(owner.entry_id, []).append(entity_id)

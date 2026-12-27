@@ -35,6 +35,7 @@ async def async_setup_entry(
         entry_id=entry.entry_id,
         config=profile_config,
         hub=hub,
+        entry=entry,
     )
     entry.runtime_data = manager
 

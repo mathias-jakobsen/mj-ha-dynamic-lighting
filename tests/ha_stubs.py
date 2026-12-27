@@ -92,6 +92,38 @@ class StubService:
         return StubHassJob(target=self.func)
 
 
+@dataclass
+class StubConfigEntry:
+    """Minimal ConfigEntry stub with live options persistence."""
+
+    entry_id: str
+    title: str = "Adaptive lighting"
+    data: dict[str, Any] = field(default_factory=dict)
+    options: dict[str, Any] = field(default_factory=dict)
+    unique_id: str | None = None
+    runtime_data: Any = None
+
+
+class StubConfigEntries:
+    """Minimal ConfigEntries manager supporting async_update_entry."""
+
+    def async_update_entry(
+        self,
+        entry: StubConfigEntry,
+        *,
+        data: dict[str, Any] | None = None,
+        options: dict[str, Any] | None = None,
+        title: str | None = None,
+    ) -> bool:
+        if data is not None:
+            entry.data = dict(data)
+        if options is not None:
+            entry.options = dict(options)
+        if title is not None:
+            entry.title = title
+        return True
+
+
 class StubStateMachine:
     """In-memory Home Assistant state machine."""
 
@@ -240,6 +272,7 @@ class StubEntityEntry:
     labels: set[str] = field(default_factory=set)
     hidden_by: str | None = None
     disabled_by: str | None = None
+    platform: str | None = None
 
 
 @dataclass
@@ -247,6 +280,7 @@ class StubDeviceEntry:
     id: str
     area_id: str | None = None
     labels: set[str] = field(default_factory=set)
+    model: str | None = None
 
 
 @dataclass
@@ -275,6 +309,9 @@ class StubDeviceRegistry:
     def add(self, device: StubDeviceEntry) -> None:
         self.devices[device.id] = device
 
+    def async_get(self, device_id: str) -> StubDeviceEntry | None:
+        return self.devices.get(device_id)
+
 
 class StubAreaRegistry:
     def __init__(self) -> None:
@@ -295,9 +332,11 @@ class StubHomeAssistant:
         self.bus = StubEventBus()
         self.states = StubStateMachine(self.bus)
         self.services = StubServiceRegistry(self)
+        self.config_entries = StubConfigEntries()
         self.entity_registry = StubEntityRegistry()
         self.device_registry = StubDeviceRegistry()
         self.area_registry = StubAreaRegistry()
+        self.is_running: bool = True
         self.scheduled_callbacks: list[tuple[float, Callable[[Any], Any], bool]] = []
         self.periodic_callbacks: list[Callable[[Any], Any]] = []
 
@@ -360,18 +399,26 @@ def install_ha_stubs() -> None:
         SENSOR = "sensor"
         BINARY_SENSOR = "binary_sensor"
         BUTTON = "button"
+        NUMBER = "number"
+        SELECT = "select"
+        TIME = "time"
 
     class EntityCategory:
         CONFIG = "config"
         DIAGNOSTIC = "diagnostic"
 
+    class UnitOfTime:
+        SECONDS = "s"
+
     const_mod.Platform = Platform  # type: ignore[attr-defined]
     const_mod.EntityCategory = EntityCategory  # type: ignore[attr-defined]
+    const_mod.UnitOfTime = UnitOfTime  # type: ignore[attr-defined]
     const_mod.PERCENTAGE = "%"  # type: ignore[attr-defined]
     const_mod.STATE_ON = "on"  # type: ignore[attr-defined]
     const_mod.STATE_OFF = "off"  # type: ignore[attr-defined]
     const_mod.ATTR_ENTITY_ID = "entity_id"  # type: ignore[attr-defined]
     const_mod.EVENT_STATE_CHANGED = "state_changed"  # type: ignore[attr-defined]
+    const_mod.EVENT_HOMEASSISTANT_STARTED = "homeassistant_started"  # type: ignore[attr-defined]
     const_mod.EVENT_HOMEASSISTANT_STOP = "homeassistant_stop"  # type: ignore[attr-defined]
     const_mod.SERVICE_TURN_ON = "turn_on"  # type: ignore[attr-defined]
     const_mod.SERVICE_TURN_OFF = "turn_off"  # type: ignore[attr-defined]
@@ -462,6 +509,27 @@ def install_ha_stubs() -> None:
     sys.modules["homeassistant.helpers.area_registry"] = ar_mod
     helpers_mod.area_registry = ar_mod  # type: ignore[attr-defined]
 
+    entity_mod = types.ModuleType("homeassistant.helpers.entity")
+
+    class StubEntity:
+        def __init__(self) -> None:
+            self._on_remove: list[Callable[[], None]] = []
+
+        def async_on_remove(self, func: Callable[[], None]) -> None:
+            self._on_remove.append(func)
+
+        def async_write_ha_state(self) -> None:
+            pass
+
+    entity_mod.Entity = StubEntity  # type: ignore[attr-defined]
+    sys.modules["homeassistant.helpers.entity"] = entity_mod
+    helpers_mod.entity = entity_mod  # type: ignore[attr-defined]
+
+    ep_mod = types.ModuleType("homeassistant.helpers.entity_platform")
+    ep_mod.AddEntitiesCallback = Any  # type: ignore[attr-defined]
+    sys.modules["homeassistant.helpers.entity_platform"] = ep_mod
+    helpers_mod.entity_platform = ep_mod  # type: ignore[attr-defined]
+
     event_mod = types.ModuleType("homeassistant.helpers.event")
 
     def _async_call_later(
@@ -490,3 +558,79 @@ def install_ha_stubs() -> None:
     event_mod.async_track_time_interval = _async_track_time_interval  # type: ignore[attr-defined]
     sys.modules["homeassistant.helpers.event"] = event_mod
     helpers_mod.event = event_mod  # type: ignore[attr-defined]
+
+    # homeassistant.components.* entity base classes
+    comp_mod = types.ModuleType("homeassistant.components")
+    sys.modules["homeassistant.components"] = comp_mod
+
+    num_mod = types.ModuleType("homeassistant.components.number")
+
+    class NumberMode:
+        SLIDER = "slider"
+        BOX = "box"
+
+    class NumberEntity(StubEntity):
+        pass
+
+    num_mod.NumberEntity = NumberEntity  # type: ignore[attr-defined]
+    num_mod.NumberMode = NumberMode  # type: ignore[attr-defined]
+    sys.modules["homeassistant.components.number"] = num_mod
+    comp_mod.number = num_mod  # type: ignore[attr-defined]
+
+    sel_mod = types.ModuleType("homeassistant.components.select")
+
+    class SelectEntity(StubEntity):
+        pass
+
+    sel_mod.SelectEntity = SelectEntity  # type: ignore[attr-defined]
+    sys.modules["homeassistant.components.select"] = sel_mod
+    comp_mod.select = sel_mod  # type: ignore[attr-defined]
+
+    time_mod = types.ModuleType("homeassistant.components.time")
+
+    class TimeEntity(StubEntity):
+        pass
+
+    time_mod.TimeEntity = TimeEntity  # type: ignore[attr-defined]
+    sys.modules["homeassistant.components.time"] = time_mod
+    comp_mod.time = time_mod  # type: ignore[attr-defined]
+
+    sensor_mod = types.ModuleType("homeassistant.components.sensor")
+
+    class SensorStateClass:
+        MEASUREMENT = "measurement"
+
+    class SensorEntity(StubEntity):
+        pass
+
+    sensor_mod.SensorEntity = SensorEntity  # type: ignore[attr-defined]
+    sensor_mod.SensorStateClass = SensorStateClass  # type: ignore[attr-defined]
+    sys.modules["homeassistant.components.sensor"] = sensor_mod
+    comp_mod.sensor = sensor_mod  # type: ignore[attr-defined]
+
+    switch_mod = types.ModuleType("homeassistant.components.switch")
+
+    class SwitchEntity(StubEntity):
+        pass
+
+    switch_mod.SwitchEntity = SwitchEntity  # type: ignore[attr-defined]
+    sys.modules["homeassistant.components.switch"] = switch_mod
+    comp_mod.switch = switch_mod  # type: ignore[attr-defined]
+
+    bs_mod = types.ModuleType("homeassistant.components.binary_sensor")
+
+    class BinarySensorEntity(StubEntity):
+        pass
+
+    bs_mod.BinarySensorEntity = BinarySensorEntity  # type: ignore[attr-defined]
+    sys.modules["homeassistant.components.binary_sensor"] = bs_mod
+    comp_mod.binary_sensor = bs_mod  # type: ignore[attr-defined]
+
+    btn_mod = types.ModuleType("homeassistant.components.button")
+
+    class ButtonEntity(StubEntity):
+        pass
+
+    btn_mod.ButtonEntity = ButtonEntity  # type: ignore[attr-defined]
+    sys.modules["homeassistant.components.button"] = btn_mod
+    comp_mod.button = btn_mod  # type: ignore[attr-defined]

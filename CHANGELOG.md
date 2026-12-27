@@ -2,6 +2,22 @@
 
 All notable changes to MJ Adaptive Lighting are documented in this file.
 
+## [v1.1.0] - 2026-12-27
+
+### Added
+- Smart hardware vs. software light-group intelligence distinguishing native hardware multicast groups (ZHA, Hue, deCONZ, Zigbee2MQTT) from Home Assistant software Light Groups (`platform == "group"`). Software groups are recursively expanded to individual members; complete hardware groups are preserved and auto-promoted when all members match with uniform quirks and no exclusions.
+- Dynamic multicast to non-overridden sibling unicast fallback: manually adjusting a single member bulb of a managed hardware group protects that bulb while non-overridden siblings keep adapting, automatically returning to single-packet multicast once the member override clears.
+- Redundant child suppression when an intercepted `light.turn_on` or `light.toggle` call targets both a hardware multicast group and its member entities (for example via an `area_id`).
+- Dynamic payload batching that groups active lights sharing an identical computed payload into a single `light.turn_on(entity_id=[...])` call per bucket across both standard and split commands.
+- Fifteen `EntityCategory.CONFIG` entities per profile (`8` `number`, `2` `select`, and `5` `time`) providing live dashboard and automation control over Kelvin/brightness limits, sleep Kelvin/brightness, transition durations, calculation mode, curve shape, and circadian schedule times with instant persistence and cross-bound `ServiceValidationError` validation.
+- Post-startup target refresh and active light synchronization on `EVENT_HOMEASSISTANT_STARTED`, plus automatic late-loading hardware group discovery when ZHA `group_entities` populate after startup.
+- Diagnostics reporting for `hardware_groups`, `group_to_members`, and active transition ranges.
+
+### Changed
+- Range-aware transition and drift protection: periodic background transition durations are clamped to at most `80 %` of `update_interval_seconds`, and active start/target bounds prevent false overrides mid-transition while immediately detecting out-of-range manual jumps.
+- Recorder-friendly sensor state quantization: `Color temperature` rounds its primary state to the nearest `5 K` (retaining `exact_kelvin` in attributes) and `Circadian progress` rounds to integer `0–100 %`.
+- Streamlined Options Flow (`schedule_solar`, `sleep_mode`, `overrides_transitions`) with zero duplication against the live `EntityCategory.CONFIG` entities.
+
 ## [v1.0.0] - 2026-12-27
 
 ### Added

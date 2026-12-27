@@ -1,4 +1,4 @@
-"""Per-profile adaptive lighting manager, override state machine, and bucket executor."""
+"""Per-profile adaptive lighting manager, override state machine, and batched executor."""
 
 from __future__ import annotations
 
@@ -10,7 +10,8 @@ import logging
 import time
 from typing import Any
 
-from homeassistant.const import EVENT_STATE_CHANGED
+from homeassistant.config_entries import ConfigEntry
+from homeassistant.const import EVENT_HOMEASSISTANT_STARTED, EVENT_STATE_CHANGED
 from homeassistant.core import Context, Event, HomeAssistant, ServiceCall, State, callback
 from homeassistant.helpers import (
     area_registry as ar,
@@ -122,6 +123,7 @@ from .const import (
     MIN_KELVIN_UPDATE_DELTA,
     MODE_TIME,
     OVERRIDE_STOP_ALL,
+    PERIODIC_TRANSITION_INTERVAL_RATIO,
     POLICY_IGNORE_TURN_ON,
     POLICY_KEEP_EXPLICIT,
     POLICY_STRICT_PRESERVE,
@@ -171,6 +173,20 @@ def _clean_optional_entity(raw: Any) -> str | None:
         cleaned = raw.strip()
         return cleaned if cleaned else None
     return None
+
+
+def _freeze_value(value: Any) -> Any:
+    """Convert nested containers into hashable tuples for payload batching keys."""
+    if isinstance(value, list):
+        return tuple(_freeze_value(item) for item in value)
+    if isinstance(value, dict):
+        return tuple(sorted((k, _freeze_value(v)) for k, v in value.items()))
+    return value
+
+
+def _payload_batch_key(payload: Mapping[str, Any]) -> tuple[Any, ...]:
+    """Create a canonical hashable key representing an exact light.turn_on payload."""
+    return tuple(sorted((k, _freeze_value(v)) for k, v in payload.items()))
 
 
 @dataclass(frozen=True, slots=True)
@@ -400,11 +416,15 @@ class AdaptiveLightingConfig:
 
 @dataclass(slots=True)
 class LightTracker:
-    """In-memory manual override and transition state for one managed light."""
+    """In-memory manual override and range-aware transition state for one light."""
 
     brightness_overridden: bool = False
     color_overridden: bool = False
     transition_until: float = 0.0
+    transition_start_brightness_pct: int | None = None
+    transition_target_brightness_pct: int | None = None
+    transition_start_kelvin: int | None = None
+    transition_target_kelvin: int | None = None
     recent_intercept_until: float = 0.0
     off_clear_cancel: Callable[[], None] | None = None
 
@@ -425,6 +445,23 @@ class LightTracker:
         self.brightness_overridden = False
         self.color_overridden = False
         return changed
+
+    def record_transition(
+        self,
+        *,
+        now_mono: float,
+        duration: float | None,
+        start_brightness_pct: int | None,
+        target_brightness_pct: int | None,
+        start_kelvin: int | None,
+        target_kelvin: int | None,
+    ) -> None:
+        """Record an active transition window and start/target bounds for range-aware drift checks."""
+        self.transition_until = now_mono + (duration or 0.0) + TRANSITION_GRACE_SECONDS
+        self.transition_start_brightness_pct = start_brightness_pct
+        self.transition_target_brightness_pct = target_brightness_pct
+        self.transition_start_kelvin = start_kelvin
+        self.transition_target_kelvin = target_kelvin
 
 
 def _light_capabilities(state: State | None) -> tuple[bool, bool, bool]:
@@ -457,9 +494,7 @@ def _current_light_values(
     if state is None:
         return (None, None, False)
     raw_bri = state.attributes.get("brightness")
-    brightness_pct = (
-        round(float(raw_bri) / 2.55) if raw_bri is not None else None
-    )
+    brightness_pct = round(float(raw_bri) / 2.55) if raw_bri is not None else None
 
     kelvin: int | None = None
     raw_kelvin = state.attributes.get("color_temp_kelvin")
@@ -476,7 +511,7 @@ def _current_light_values(
 
 
 class AdaptiveLightingManager:
-    """Manages circadian calculation, interception, overrides, and entities for a profile."""
+    """Manages circadian calculation, interception, overrides, batching, and entities for a profile."""
 
     def __init__(
         self,
@@ -484,12 +519,14 @@ class AdaptiveLightingManager:
         entry_id: str,
         config: AdaptiveLightingConfig,
         hub: AdaptiveLightingHub,
+        entry: ConfigEntry | None = None,
     ) -> None:
         """Initialize the profile manager."""
         self.hass = hass
         self.entry_id = entry_id
         self.config = config
         self.hub = hub
+        self._entry = entry
 
         # User-controlled switch states
         self.enabled: bool = True
@@ -520,7 +557,7 @@ class AdaptiveLightingManager:
 
     @property
     def resolved_targets(self) -> ResolvedTargets:
-        """Return cached resolved light targets for this profile."""
+        """Return cached resolved light targets and hardware group mappings."""
         return self._resolved
 
     @property
@@ -561,7 +598,7 @@ class AdaptiveLightingManager:
         task.add_done_callback(self._background_tasks.discard)
 
     def get_overrides_map(self) -> dict[str, dict[str, bool]]:
-        """Return a mapping of currently overridden lights and their locked attributes."""
+        """Return a mapping of currently overridden lights and group members."""
         return {
             eid: {
                 "brightness": tracker.brightness_overridden,
@@ -571,6 +608,21 @@ class AdaptiveLightingManager:
             if tracker.is_overridden
         }
 
+    def get_active_transitions_map(self) -> dict[str, dict[str, Any]]:
+        """Return diagnostic summary of lights currently inside an active transition window."""
+        now_mono = time.monotonic()
+        active: dict[str, dict[str, Any]] = {}
+        for eid, tracker in sorted(self._trackers.items()):
+            if tracker.transition_until > now_mono:
+                active[eid] = {
+                    "remaining_seconds": round(tracker.transition_until - now_mono, 1),
+                    "start_brightness_pct": tracker.transition_start_brightness_pct,
+                    "target_brightness_pct": tracker.transition_target_brightness_pct,
+                    "start_kelvin": tracker.transition_start_kelvin,
+                    "target_kelvin": tracker.transition_target_kelvin,
+                }
+        return active
+
     def _get_tracker(self, entity_id: str) -> LightTracker:
         """Get or create a LightTracker for entity_id."""
         tracker = self._trackers.get(entity_id)
@@ -578,6 +630,31 @@ class AdaptiveLightingManager:
             tracker = LightTracker()
             self._trackers[entity_id] = tracker
         return tracker
+
+    def _get_overridden_children(self, group_id: str) -> set[str]:
+        """Return concrete member lights of a hardware group that are individually overridden."""
+        members = self._resolved.group_to_members.get(group_id)
+        if not members:
+            return set()
+        return {
+            member_id
+            for member_id in members
+            if (tr := self._trackers.get(member_id)) is not None and tr.is_overridden
+        }
+
+    def _clear_children_overrides(self, group_id: str) -> bool:
+        """Clear individual overrides for all members of a hardware group."""
+        members = self._resolved.group_to_members.get(group_id)
+        if not members:
+            return False
+        changed = False
+        for member_id in members:
+            tracker = self._trackers.get(member_id)
+            if tracker is not None:
+                tracker.cancel_off_timer()
+                if tracker.clear_overrides():
+                    changed = True
+        return changed
 
     def _is_winter_active(self) -> bool:
         """Return True if winter hold is enabled and optional winter season matches."""
@@ -651,7 +728,7 @@ class AdaptiveLightingManager:
         )
 
     def refresh_targets(self) -> None:
-        """Re-resolve managed, split, no-transition, and sleep-excluded light targets."""
+        """Re-resolve managed lights, hardware groups, and quirk sets."""
         self._resolved = resolve_profile_targets(
             self.hass,
             target=self.config.target,
@@ -661,9 +738,10 @@ class AdaptiveLightingManager:
             no_transition_target=self.config.no_transition_target,
             sleep_exclude_target=self.config.sleep_exclude_target,
         )
-        # Drop stale trackers for lights no longer managed by this profile
-        managed_set = set(self._resolved.managed_lights)
-        for stale_id in [eid for eid in self._trackers if eid not in managed_set]:
+        valid_tracked = set(self._resolved.managed_lights) | set(
+            self._resolved.member_to_group.keys()
+        )
+        for stale_id in [eid for eid in self._trackers if eid not in valid_tracked]:
             tracker = self._trackers.pop(stale_id)
             tracker.cancel_off_timer()
 
@@ -686,7 +764,6 @@ class AdaptiveLightingManager:
         self.refresh_targets()
         self._evaluate_pause_state()
 
-        # Sync initial sleep state from bound entity if configured and currently matching
         if self.config.sleep_entity and self.config.sleep_states:
             sleep_state = self.hass.states.get(self.config.sleep_entity)
             if sleep_state is not None and sleep_state.state not in UNAVAILABLE_STATES:
@@ -709,8 +786,28 @@ class AdaptiveLightingManager:
                 self.hass.bus.async_listen(reg_event, self._handle_registry_updated)
             )
 
+        # Post-startup resync once HA finishes loading ZHA/Hue/deCONZ groups
+        if not getattr(self.hass, "is_running", True):
+            self._unsubs.append(
+                self.hass.bus.async_listen_once(
+                    EVENT_HOMEASSISTANT_STARTED, self._handle_ha_started
+                )
+            )
+
         self._schedule_periodic_timer()
         self._notify_listeners()
+
+    @callback
+    def _handle_ha_started(self, _event: Event) -> None:
+        """Re-resolve hardware groups and sync already-on lights after HA startup completes."""
+        self.refresh_targets()
+        self._evaluate_pause_state()
+        self._snapshot = self._compute_snapshot()
+        self._notify_listeners()
+        if self.enabled and not self._paused:
+            self._create_background_task(
+                self.async_apply(is_reload=True, reset_overrides=False)
+            )
 
     def _schedule_periodic_timer(self) -> None:
         """Start or restart the periodic circadian evaluation timer."""
@@ -754,6 +851,35 @@ class AdaptiveLightingManager:
             self._schedule_periodic_timer()
         self._notify_listeners()
 
+    async def async_update_option(
+        self,
+        option_key: str,
+        value: Any,
+        *,
+        apply_now: bool = True,
+    ) -> None:
+        """Persist a single CONFIG entity value to ConfigEntry.options and adapt live."""
+        if self._entry is not None:
+            updated_options = {**self._entry.options, option_key: value}
+            self.hass.config_entries.async_update_entry(
+                self._entry, options=updated_options
+            )
+            # Update config immediately in case update listener runs asynchronously
+            new_config = AdaptiveLightingConfig.from_mappings(
+                self._entry.data, updated_options
+            )
+            self.update_config(new_config)
+        else:
+            current_dict = {
+                field_name: getattr(self.config, field_name)
+                for field_name in self.config.__dataclass_fields__
+            }
+            current_dict[option_key] = value
+            self.update_config(AdaptiveLightingConfig.from_mappings(current_dict, {}))
+
+        if apply_now and self.enabled and not self._paused:
+            await self.async_apply(is_mode_transition=True, reset_overrides=False)
+
     # --- User switch mutations ---
 
     async def async_set_enabled(self, enabled: bool, *, apply_now: bool = True) -> None:
@@ -782,7 +908,7 @@ class AdaptiveLightingManager:
     async def async_set_adapt_color(
         self, adapt_color: bool, *, apply_now: bool = True
     ) -> None:
-        """Toggle adaptive color temperature / sleep RGB control."""
+        """Toggle adaptive color temperature and sleep RGB control."""
         if self.adapt_color == adapt_color:
             return
         self.adapt_color = adapt_color
@@ -815,11 +941,14 @@ class AdaptiveLightingManager:
         color: bool | None = None,
     ) -> list[str]:
         """Set or clear manual override locks for specific lights or all managed lights."""
-        targets = (
-            [eid for eid in entity_ids if eid in self._resolved.managed_lights]
-            if entity_ids is not None
-            else list(self._resolved.managed_lights)
+        valid_entities = set(self._resolved.managed_lights) | set(
+            self._resolved.member_to_group.keys()
         )
+        if entity_ids is not None:
+            targets = [eid for eid in entity_ids if eid in valid_entities]
+        else:
+            targets = sorted(valid_entities)
+
         changed = False
         for entity_id in targets:
             tracker = self._get_tracker(entity_id)
@@ -829,6 +958,15 @@ class AdaptiveLightingManager:
             if color is not None and tracker.color_overridden != color:
                 tracker.color_overridden = color
                 changed = True
+            # Clearing a hardware group also clears its individual member overrides
+            if (
+                brightness is False
+                and color is False
+                and entity_id in self._resolved.group_to_members
+            ):
+                if self._clear_children_overrides(entity_id):
+                    changed = True
+
         if changed:
             self._notify_listeners()
         return targets
@@ -858,13 +996,14 @@ class AdaptiveLightingManager:
 
     async def _async_handle_periodic_tick(self, _now: Any) -> None:
         """Run periodic circadian calculation and background light adaptation."""
+        previous_snapshot = self._snapshot
         self._snapshot = self._compute_snapshot()
         self._notify_listeners()
         if not self.enabled or self._paused:
             return
         if not self._is_presence_active():
             return
-        await self.async_apply(is_periodic=True)
+        await self.async_apply(is_periodic=True, previous_snapshot=previous_snapshot)
 
     @callback
     def _async_handle_state_changed(self, event: Event) -> None:
@@ -931,17 +1070,37 @@ class AdaptiveLightingManager:
             old_elev = old_state.attributes.get("elevation") if old_state else None
             new_elev = new_state.attributes.get("elevation") if new_state else None
             if old_elev != new_elev:
+                previous_snapshot = self._snapshot
                 self._snapshot = self._compute_snapshot()
                 self._notify_listeners()
                 if self.enabled and not self._paused and self._is_presence_active():
-                    self._create_background_task(self.async_apply(is_periodic=True))
+                    self._create_background_task(
+                        self.async_apply(
+                            is_periodic=True, previous_snapshot=previous_snapshot
+                        )
+                    )
             return
 
-        # 6. Managed light state transitions
+        # 5b. Late-loading hardware group discovery (e.g. ZHA group publishing group_entities after boot)
         if (
-            entity_id not in self._resolved.managed_lights
-            or self.hub.get_owner_entry_id(entity_id) != self.entry_id
+            entity_id.startswith("light.")
+            and new_state is not None
+            and new_state.attributes.get("group_entities")
+            and entity_id not in self._resolved.group_to_members
         ):
+            self.refresh_targets()
+
+        # 6. Managed lights AND individual members of owned hardware groups
+        is_direct_managed = (
+            entity_id in self._resolved.managed_lights
+            and self.hub.get_owner_entry_id(entity_id) == self.entry_id
+        )
+        parent_group = self._resolved.member_to_group.get(entity_id)
+        is_managed_group_member = (
+            parent_group is not None
+            and self.hub.get_owner_entry_id(parent_group) == self.entry_id
+        )
+        if not is_direct_managed and not is_managed_group_member:
             return
 
         tracker = self._get_tracker(entity_id)
@@ -950,7 +1109,9 @@ class AdaptiveLightingManager:
 
         # 6a. Light turned off -> schedule per-light off-clear timer
         if new_val == "off":
-            if tracker.is_overridden:
+            if tracker.is_overridden or (
+                is_direct_managed and bool(self._get_overridden_children(entity_id))
+            ):
                 self._schedule_off_clear(entity_id, tracker)
             return
 
@@ -964,6 +1125,19 @@ class AdaptiveLightingManager:
 
         now_mono = time.monotonic()
 
+        # If a hardware group entity updates because a single member is overridden, skip false group drift
+        if is_direct_managed and self._get_overridden_children(entity_id):
+            return
+
+        # If a member updates right after its parent hardware group was intercepted/adapted, ignore echo
+        if is_managed_group_member and parent_group is not None:
+            parent_tracker = self._trackers.get(parent_group)
+            if parent_tracker is not None and (
+                now_mono < parent_tracker.recent_intercept_until
+                or now_mono < parent_tracker.transition_until
+            ):
+                return
+
         # 6c. External / physical turn-on (off -> on) not already handled by interceptor
         if new_val == "on" and old_val != "on":
             if now_mono < tracker.recent_intercept_until:
@@ -972,7 +1146,10 @@ class AdaptiveLightingManager:
                 return
             if self.sleep_mode and entity_id in self._resolved.sleep_excluded_lights:
                 return
-            if tracker.clear_overrides():
+            changed = tracker.clear_overrides()
+            if is_direct_managed and self._clear_children_overrides(entity_id):
+                changed = True
+            if changed:
                 self._notify_listeners()
             self._create_background_task(
                 self.async_apply(
@@ -983,7 +1160,7 @@ class AdaptiveLightingManager:
             )
             return
 
-        # 6d. Light adjusted externally while already on -> immediate drift check
+        # 6d. Light adjusted externally while already on -> range-aware drift check
         if (
             new_val == "on"
             and old_val == "on"
@@ -991,10 +1168,9 @@ class AdaptiveLightingManager:
             and self.enabled
             and not self._paused
             and self.config.manual_override_detection
-            and now_mono >= tracker.transition_until
             and now_mono >= tracker.recent_intercept_until
         ):
-            if self._check_and_record_drift(entity_id, new_state, tracker):
+            if self._check_and_record_drift(entity_id, new_state, tracker, now_mono):
                 self._notify_listeners()
 
     def _schedule_off_clear(self, entity_id: str, tracker: LightTracker) -> None:
@@ -1007,7 +1183,11 @@ class AdaptiveLightingManager:
             tracker.off_clear_cancel = None
             state = self.hass.states.get(entity_id)
             if state is not None and state.state == "off":
-                if tracker.clear_overrides():
+                changed = tracker.clear_overrides()
+                if entity_id in self._resolved.group_to_members:
+                    if self._clear_children_overrides(entity_id):
+                        changed = True
+                if changed:
                     self._notify_listeners()
 
         if delay <= 0:
@@ -1018,46 +1198,114 @@ class AdaptiveLightingManager:
             )
 
     def _check_and_record_drift(
-        self, entity_id: str, state: State, tracker: LightTracker
+        self,
+        entity_id: str,
+        state: State,
+        tracker: LightTracker,
+        now_mono: float,
+        *,
+        previous_snapshot: CircadianSnapshot | None = None,
     ) -> bool:
-        """Compare live state against current snapshot and record manual override if drifted."""
+        """Compare live state against target (or active transition / prior snapshot) and record drift."""
         snapshot = self._snapshot
         _, supports_color_temp, supports_rgb = _light_capabilities(state)
         use_rgb = snapshot.is_sleep_rgb_active and supports_rgb
         current_bri, current_kelvin, is_active_rgb = _current_light_values(state)
 
-        clamped_target_kelvin = clamp_kelvin(
-            snapshot.color_temp_kelvin,
-            state.attributes.get("min_color_temp_kelvin"),
-            state.attributes.get("max_color_temp_kelvin"),
+        min_k = state.attributes.get("min_color_temp_kelvin")
+        max_k = state.attributes.get("max_color_temp_kelvin")
+        clamped_target_kelvin = clamp_kelvin(snapshot.color_temp_kelvin, min_k, max_k)
+        clamped_prev_kelvin = (
+            clamp_kelvin(previous_snapshot.color_temp_kelvin, min_k, max_k)
+            if previous_snapshot is not None
+            else None
         )
 
-        brightness_drifted = (
-            self.adapt_brightness
-            and current_bri is not None
-            and abs(current_bri - snapshot.brightness_pct)
-            > self.config.brightness_tolerance_pct
-        )
+        in_transition = now_mono < tracker.transition_until
+        bri_tol = self.config.brightness_tolerance_pct
+        kelvin_tol = self.config.kelvin_tolerance
 
+        # Brightness drift check (range-aware during active transitions; honors prior snapshot)
+        brightness_drifted = False
+        if self.adapt_brightness and current_bri is not None:
+            if in_transition:
+                if (
+                    tracker.transition_start_brightness_pct is not None
+                    and tracker.transition_target_brightness_pct is not None
+                ):
+                    low_bri = (
+                        min(
+                            tracker.transition_start_brightness_pct,
+                            tracker.transition_target_brightness_pct,
+                        )
+                        - bri_tol
+                    )
+                    high_bri = (
+                        max(
+                            tracker.transition_start_brightness_pct,
+                            tracker.transition_target_brightness_pct,
+                        )
+                        + bri_tol
+                    )
+                    brightness_drifted = current_bri < low_bri or current_bri > high_bri
+            else:
+                matches_prev_bri = (
+                    previous_snapshot is not None
+                    and abs(current_bri - previous_snapshot.brightness_pct) <= bri_tol
+                )
+                brightness_drifted = (
+                    not matches_prev_bri
+                    and abs(current_bri - snapshot.brightness_pct) > bri_tol
+                )
+
+        # Color drift check (range-aware during active transitions; honors prior snapshot)
         color_drifted = False
         if self.adapt_color:
             if use_rgb:
-                if not is_active_rgb or not is_rgb_color_matching(
-                    current_hs=state.attributes.get("hs_color"),
-                    current_rgb=state.attributes.get("rgb_color"),
-                    target_rgb=snapshot.rgb_color,
+                if not in_transition and (
+                    not is_active_rgb
+                    or not is_rgb_color_matching(
+                        current_hs=state.attributes.get("hs_color"),
+                        current_rgb=state.attributes.get("rgb_color"),
+                        target_rgb=snapshot.rgb_color,
+                    )
                 ):
                     color_drifted = True
             else:
                 if is_active_rgb:
                     color_drifted = True
-                elif (
-                    supports_color_temp
-                    and current_kelvin is not None
-                    and abs(current_kelvin - clamped_target_kelvin)
-                    > self.config.kelvin_tolerance
-                ):
-                    color_drifted = True
+                elif supports_color_temp and current_kelvin is not None:
+                    if in_transition:
+                        if (
+                            tracker.transition_start_kelvin is not None
+                            and tracker.transition_target_kelvin is not None
+                        ):
+                            low_k = (
+                                min(
+                                    tracker.transition_start_kelvin,
+                                    tracker.transition_target_kelvin,
+                                )
+                                - kelvin_tol
+                            )
+                            high_k = (
+                                max(
+                                    tracker.transition_start_kelvin,
+                                    tracker.transition_target_kelvin,
+                                )
+                                + kelvin_tol
+                            )
+                            color_drifted = (
+                                current_kelvin < low_k or current_kelvin > high_k
+                            )
+                    else:
+                        matches_prev_k = (
+                            clamped_prev_kelvin is not None
+                            and abs(current_kelvin - clamped_prev_kelvin) <= kelvin_tol
+                        )
+                        color_drifted = (
+                            not matches_prev_k
+                            and abs(current_kelvin - clamped_target_kelvin) > kelvin_tol
+                        )
 
         changed = False
         if brightness_drifted and not tracker.brightness_overridden:
@@ -1074,6 +1322,7 @@ class AdaptiveLightingManager:
         self,
         *,
         is_turn_on: bool,
+        is_periodic: bool = False,
         explicit_transition: float | None = None,
     ) -> float | None:
         """Resolve effective transition duration in seconds (or None to omit)."""
@@ -1089,19 +1338,24 @@ class AdaptiveLightingManager:
             )
             return duration if duration > 0 else None
         duration = self.config.adaptation_transition_seconds
-        return duration if duration > 0 else None
+        if is_periodic:
+            max_periodic = (
+                float(self.config.update_interval_seconds)
+                * PERIODIC_TRANSITION_INTERVAL_RATIO
+            )
+            duration = min(duration, max_periodic)
+        return round(duration, 2) if duration > 0 else None
 
-    # --- Intercepted zero-flash turn-on execution ---
+    # --- Intercepted zero-flash turn-on execution (with dynamic batching) ---
 
     async def async_handle_intercepted_turn_on(
         self, entity_ids: list[str], call: ServiceCall
     ) -> None:
-        """Adapt intercepted light.turn_on targets and invoke original light service."""
+        """Adapt intercepted light.turn_on targets in batched payload buckets."""
         self._snapshot = self._compute_snapshot()
         snapshot = self._snapshot
         raw_call_data = dict(call.data)
 
-        # Home Assistant 2025/2026 entity service schema nests turn-on attributes under "params"
         nested_params = raw_call_data.get("params")
         call_data: dict[str, Any] = {
             k: v
@@ -1131,7 +1385,12 @@ class AdaptiveLightingManager:
 
         now_mono = time.monotonic()
         overrides_changed = False
-        tasks: list[Any] = []
+
+        standard_batches: dict[tuple[Any, ...], tuple[list[str], dict[str, Any]]] = {}
+        split_batches: dict[
+            tuple[Any, ...],
+            tuple[list[str], dict[str, Any], dict[str, Any], float | None],
+        ] = {}
 
         for entity_id in entity_ids:
             # Sleep-excluded lights pass through untouched
@@ -1139,20 +1398,23 @@ class AdaptiveLightingManager:
                 pass_data = dict(base_extra)
                 if explicit_transition is not None:
                     pass_data["transition"] = explicit_transition
-                tasks.append(
-                    self.hub.async_call_light_turn_on(
-                        [entity_id], pass_data, context=call.context
-                    )
-                )
+                key = _payload_batch_key(pass_data)
+                if key not in standard_batches:
+                    standard_batches[key] = ([], pass_data)
+                standard_batches[key][0].append(entity_id)
                 continue
 
             tracker = self._get_tracker(entity_id)
             tracker.cancel_off_timer()
             tracker.recent_intercept_until = now_mono + RECENT_INTERCEPT_WINDOW_SECONDS
 
-            # Bare turn-on clears existing manual overrides
-            if not has_any_explicit and tracker.clear_overrides():
-                overrides_changed = True
+            # Bare turn-on clears existing manual overrides (and any child overrides if a hardware group)
+            if not has_any_explicit:
+                if tracker.clear_overrides():
+                    overrides_changed = True
+                if entity_id in self._resolved.group_to_members:
+                    if self._clear_children_overrides(entity_id):
+                        overrides_changed = True
 
             explicit_bri_lock = policy in (
                 POLICY_KEEP_EXPLICIT,
@@ -1184,13 +1446,16 @@ class AdaptiveLightingManager:
             eff_bri_override = tracker.brightness_overridden or explicit_bri_lock
             eff_col_override = tracker.color_overridden or explicit_col_lock
             stop_bri = eff_bri_override or (
-                eff_col_override and self.config.manual_override_policy == OVERRIDE_STOP_ALL
+                eff_col_override
+                and self.config.manual_override_policy == OVERRIDE_STOP_ALL
             )
             stop_col = eff_col_override or (
-                eff_bri_override and self.config.manual_override_policy == OVERRIDE_STOP_ALL
+                eff_bri_override
+                and self.config.manual_override_policy == OVERRIDE_STOP_ALL
             )
 
             state = self.hass.states.get(entity_id)
+            start_bri, start_kelvin, _ = _current_light_values(state)
             supports_bri, supports_ct, supports_rgb = _light_capabilities(state)
             use_rgb = snapshot.is_sleep_rgb_active and supports_rgb
             is_non_rgb_in_sleep_rgb = snapshot.is_sleep_rgb_active and not supports_rgb
@@ -1198,9 +1463,10 @@ class AdaptiveLightingManager:
                 is_non_rgb_in_sleep_rgb
                 and self.config.sleep_non_rgb_policy == SLEEP_NON_RGB_SKIP
             )
-            skip_non_rgb_color = is_non_rgb_in_sleep_rgb and self.config.sleep_non_rgb_policy in (
-                SLEEP_NON_RGB_SKIP,
-                SLEEP_NON_RGB_BRIGHTNESS_ONLY,
+            skip_non_rgb_color = (
+                is_non_rgb_in_sleep_rgb
+                and self.config.sleep_non_rgb_policy
+                in (SLEEP_NON_RGB_SKIP, SLEEP_NON_RGB_BRIGHTNESS_ONLY)
             )
 
             should_adapt_bri = (
@@ -1218,10 +1484,14 @@ class AdaptiveLightingManager:
             )
 
             adapted_data = dict(base_extra)
+            target_bri_sent: int | None = None
+            target_kelvin_sent: int | None = None
+
             if should_adapt_bri:
                 for key in EXPLICIT_BRIGHTNESS_KEYS:
                     adapted_data.pop(key, None)
                 adapted_data["brightness_pct"] = snapshot.brightness_pct
+                target_bri_sent = snapshot.brightness_pct
 
             if should_adapt_col:
                 for key in EXPLICIT_KELVIN_KEYS | EXPLICIT_RGB_KEYS:
@@ -1235,6 +1505,7 @@ class AdaptiveLightingManager:
                         state.attributes.get("max_color_temp_kelvin") if state else None,
                     )
                     adapted_data["color_temp_kelvin"] = clamped_k
+                    target_kelvin_sent = clamped_k
 
             is_no_transition = entity_id in self._resolved.no_transition_lights
             is_split = entity_id in self._resolved.split_lights
@@ -1255,35 +1526,57 @@ class AdaptiveLightingManager:
                 adapted_data,
             )
 
-            tracker.transition_until = (
-                now_mono + (eff_transition or 0.0) + TRANSITION_GRACE_SECONDS
+            tracker.record_transition(
+                now_mono=now_mono,
+                duration=eff_transition,
+                start_brightness_pct=start_bri,
+                target_brightness_pct=target_bri_sent,
+                start_kelvin=start_kelvin,
+                target_kelvin=target_kelvin_sent,
             )
 
             if is_split and should_adapt_bri and should_adapt_col:
-                tasks.append(
-                    self._async_execute_split_light(
-                        entity_id=entity_id,
-                        color_payload=(
-                            {"rgb_color": snapshot.rgb_color}
-                            if use_rgb
-                            else {"color_temp_kelvin": adapted_data["color_temp_kelvin"]}
-                        ),
-                        brightness_payload={"brightness_pct": snapshot.brightness_pct},
-                        transition=eff_transition,
-                        context=call.context,
-                    )
+                color_payload = (
+                    {"rgb_color": snapshot.rgb_color}
+                    if use_rgb
+                    else {"color_temp_kelvin": adapted_data["color_temp_kelvin"]}
                 )
+                bri_payload = {"brightness_pct": snapshot.brightness_pct}
+                s_key = (
+                    _payload_batch_key(color_payload),
+                    _payload_batch_key(bri_payload),
+                    eff_transition,
+                )
+                if s_key not in split_batches:
+                    split_batches[s_key] = ([], color_payload, bri_payload, eff_transition)
+                split_batches[s_key][0].append(entity_id)
             else:
                 if eff_transition is not None:
                     adapted_data["transition"] = eff_transition
-                tasks.append(
-                    self.hub.async_call_light_turn_on(
-                        [entity_id], adapted_data, context=call.context
-                    )
-                )
+                b_key = _payload_batch_key(adapted_data)
+                if b_key not in standard_batches:
+                    standard_batches[b_key] = ([], adapted_data)
+                standard_batches[b_key][0].append(entity_id)
 
         if overrides_changed:
             self._notify_listeners()
+
+        tasks: list[Any] = [
+            self.hub.async_call_light_turn_on(
+                batch_eids, payload, context=call.context
+            )
+            for batch_eids, payload in standard_batches.values()
+        ]
+        for batch_eids, color_p, bri_p, tr_val in split_batches.values():
+            tasks.append(
+                self._async_execute_split_batch(
+                    entity_ids=batch_eids,
+                    color_payload=color_p,
+                    brightness_payload=bri_p,
+                    transition=tr_val,
+                    context=call.context,
+                )
+            )
 
         if tasks:
             results = await asyncio.gather(*tasks, return_exceptions=True)
@@ -1295,7 +1588,7 @@ class AdaptiveLightingManager:
                         result,
                     )
 
-    # --- General adaptation pipeline (periodic, mode transitions, external turn-on, apply) ---
+    # --- General adaptation pipeline (with dynamic multicast->sibling fallback & batching) ---
 
     async def async_apply(
         self,
@@ -1309,17 +1602,23 @@ class AdaptiveLightingManager:
         is_turn_on: bool = False,
         is_mode_transition: bool = False,
         is_reload: bool = False,
+        previous_snapshot: CircadianSnapshot | None = None,
     ) -> int:
-        """Evaluate candidate lights and apply circadian brightness and color updates."""
+        """Evaluate candidate lights and apply circadian updates in batched buckets."""
+        prior_snapshot = (
+            previous_snapshot if previous_snapshot is not None else self._snapshot
+        )
         self._snapshot = self._compute_snapshot()
         snapshot = self._snapshot
 
         effective_managed = self._effective_managed_lights()
+        valid_members = set(self._resolved.member_to_group.keys())
+
         if entity_ids is not None:
             requested = set(entity_ids)
-            candidates = [
+            base_candidates = [
                 eid
-                for eid in effective_managed
+                for eid in list(effective_managed) + sorted(valid_members)
                 if eid in requested
                 and (
                     is_turn_on
@@ -1330,14 +1629,45 @@ class AdaptiveLightingManager:
                 )
             ]
         else:
-            candidates = [
+            base_candidates = [
                 eid
                 for eid in effective_managed
                 if (st := self.hass.states.get(eid)) is not None and st.state == "on"
             ]
 
-        if not candidates:
+        if not base_candidates:
             self._notify_listeners()
+            return 0
+
+        # Resolve hardware groups: clear child overrides on reset, or fall back to non-overridden siblings
+        overrides_changed = False
+        candidates: list[str] = []
+        seen_candidates: set[str] = set()
+        for entity_id in base_candidates:
+            if entity_id in self._resolved.group_to_members:
+                group_tracker = self._get_tracker(entity_id)
+                if reset_overrides:
+                    if self._clear_children_overrides(entity_id):
+                        overrides_changed = True
+                overridden_children = self._get_overridden_children(entity_id)
+                if overridden_children and not group_tracker.is_overridden:
+                    # Dynamic multicast -> unicast fallback for non-overridden active siblings
+                    members = sorted(self._resolved.group_to_members[entity_id])
+                    for child_id in members:
+                        if child_id in overridden_children or child_id in seen_candidates:
+                            continue
+                        child_st = self.hass.states.get(child_id)
+                        if child_st is not None and child_st.state == "on":
+                            seen_candidates.add(child_id)
+                            candidates.append(child_id)
+                    continue
+            if entity_id not in seen_candidates:
+                seen_candidates.add(entity_id)
+                candidates.append(entity_id)
+
+        if not candidates:
+            if overrides_changed or is_periodic:
+                self._notify_listeners()
             return 0
 
         eff_adapt_bri = (
@@ -1351,7 +1681,9 @@ class AdaptiveLightingManager:
             else adapt_color_override
         )
         eff_transition_base = self._resolve_transition(
-            is_turn_on=is_turn_on, explicit_transition=transition
+            is_turn_on=is_turn_on,
+            is_periodic=is_periodic,
+            explicit_transition=transition,
         )
         bypass_drift = (
             is_reload
@@ -1361,8 +1693,11 @@ class AdaptiveLightingManager:
         )
 
         now_mono = time.monotonic()
-        overrides_changed = False
-        tasks: list[Any] = []
+        standard_batches: dict[tuple[Any, ...], tuple[list[str], dict[str, Any]]] = {}
+        split_batches: dict[
+            tuple[Any, ...],
+            tuple[list[str], dict[str, Any], dict[str, Any], float | None],
+        ] = {}
         adjusted_count = 0
 
         for entity_id in candidates:
@@ -1386,13 +1721,15 @@ class AdaptiveLightingManager:
                 if tracker.clear_overrides():
                     overrides_changed = True
 
-            # Drift detection on periodic ticks (only outside active transition windows)
-            if (
-                not bypass_drift
-                and self.config.manual_override_detection
-                and now_mono >= tracker.transition_until
-            ):
-                if self._check_and_record_drift(entity_id, state, tracker):
+            # Range-aware drift detection on periodic ticks
+            if not bypass_drift and self.config.manual_override_detection:
+                if self._check_and_record_drift(
+                    entity_id,
+                    state,
+                    tracker,
+                    now_mono,
+                    previous_snapshot=prior_snapshot,
+                ):
                     overrides_changed = True
 
             eff_bri_override = tracker.brightness_overridden
@@ -1479,23 +1816,31 @@ class AdaptiveLightingManager:
             is_no_transition = entity_id in self._resolved.no_transition_lights
             is_split = entity_id in self._resolved.split_lights
             eff_transition = None if is_no_transition else eff_transition_base
-            tracker.transition_until = (
-                now_mono + (eff_transition or 0.0) + TRANSITION_GRACE_SECONDS
+
+            tracker.record_transition(
+                now_mono=now_mono,
+                duration=eff_transition,
+                start_brightness_pct=current_bri,
+                target_brightness_pct=snapshot.brightness_pct if should_bri else None,
+                start_kelvin=current_kelvin,
+                target_kelvin=clamped_kelvin if (should_col and not use_rgb) else None,
             )
 
             if is_split and should_bri and should_col:
-                tasks.append(
-                    self._async_execute_split_light(
-                        entity_id=entity_id,
-                        color_payload=(
-                            {"rgb_color": snapshot.rgb_color}
-                            if use_rgb
-                            else {"color_temp_kelvin": clamped_kelvin}
-                        ),
-                        brightness_payload={"brightness_pct": snapshot.brightness_pct},
-                        transition=eff_transition,
-                    )
+                color_payload = (
+                    {"rgb_color": snapshot.rgb_color}
+                    if use_rgb
+                    else {"color_temp_kelvin": clamped_kelvin}
                 )
+                bri_payload = {"brightness_pct": snapshot.brightness_pct}
+                s_key = (
+                    _payload_batch_key(color_payload),
+                    _payload_batch_key(bri_payload),
+                    eff_transition,
+                )
+                if s_key not in split_batches:
+                    split_batches[s_key] = ([], color_payload, bri_payload, eff_transition)
+                split_batches[s_key][0].append(entity_id)
             else:
                 payload: dict[str, Any] = {}
                 if should_bri:
@@ -1507,12 +1852,27 @@ class AdaptiveLightingManager:
                         payload["color_temp_kelvin"] = clamped_kelvin
                 if eff_transition is not None:
                     payload["transition"] = eff_transition
-                tasks.append(
-                    self.hub.async_call_light_turn_on([entity_id], payload)
-                )
+                b_key = _payload_batch_key(payload)
+                if b_key not in standard_batches:
+                    standard_batches[b_key] = ([], payload)
+                standard_batches[b_key][0].append(entity_id)
 
         if overrides_changed or is_periodic:
             self._notify_listeners()
+
+        tasks: list[Any] = [
+            self.hub.async_call_light_turn_on(batch_eids, payload)
+            for batch_eids, payload in standard_batches.values()
+        ]
+        for batch_eids, color_p, bri_p, tr_val in split_batches.values():
+            tasks.append(
+                self._async_execute_split_batch(
+                    entity_ids=batch_eids,
+                    color_payload=color_p,
+                    brightness_payload=bri_p,
+                    transition=tr_val,
+                )
+            )
 
         if tasks:
             results = await asyncio.gather(*tasks, return_exceptions=True)
@@ -1525,18 +1885,18 @@ class AdaptiveLightingManager:
                     )
         return adjusted_count
 
-    async def _async_execute_split_light(
+    async def _async_execute_split_batch(
         self,
         *,
-        entity_id: str,
+        entity_ids: list[str],
         color_payload: dict[str, Any],
         brightness_payload: dict[str, Any],
         transition: float | None,
         context: Context | None = None,
     ) -> None:
-        """Send separate color and brightness commands for hardware-quirky fixtures."""
+        """Send batched color then brightness commands for split-command fixtures."""
         await self.hub.async_call_light_turn_on(
-            [entity_id], color_payload, context=context
+            entity_ids, color_payload, context=context
         )
         if self.config.split_delay_ms > 0:
             await asyncio.sleep(self.config.split_delay_ms / 1000.0)
@@ -1544,5 +1904,5 @@ class AdaptiveLightingManager:
         if transition is not None:
             bri_data["transition"] = transition
         await self.hub.async_call_light_turn_on(
-            [entity_id], bri_data, context=context
+            entity_ids, bri_data, context=context
         )

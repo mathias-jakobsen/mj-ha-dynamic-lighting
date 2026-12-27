@@ -56,7 +56,7 @@
         "description": "Vælg en sektion at konfigurere.",
         "menu_options": {
           "targets_quirks": "Mållys og hardware-tilpasninger",
-          "schedule_curve": "Døgnrytmeplan og kurve",
+          "schedule_solar": "Solhøjde, vinterhold og interval",
           "sleep_mode": "Søvntilstand",
           "overrides_transitions": "Overgange og manuelle overstyringer",
           "gating_pause": "Pause og tilstedeværelse"
@@ -75,38 +75,25 @@
           "no_transition_target": "Lys uden overgangstid"
         }
       },
-      "schedule_curve": {
-        "title": "Døgnrytmeplan og kurve",
-        "description": "Justér beregningstilstand, kurveform, Kelvin-/lysstyrkegrænser, solhøjde, vinterhold og opdateringsinterval.",
+      "schedule_solar": {
+        "title": "Solhøjde, vinterhold og interval",
+        "description": "Konfigurér solhøjdegrænser, vinter-eftermiddagshold, valgfri vintersæson-entitet og opdateringsinterval. Justér tilstand, kurve, Kelvin, lysstyrke og tider direkte via profilens konfigurationsentiteter.",
         "data": {
-          "calculation_mode": "Beregningstilstand",
-          "curve_shape": "Kurveform",
-          "min_kelvin": "Minimum farvetemperatur",
-          "max_kelvin": "Maksimum farvetemperatur",
-          "min_brightness_pct": "Minimum lysstyrke",
-          "max_brightness_pct": "Maksimum lysstyrke",
-          "time_morning_start": "Morgenstart",
-          "time_peak_start": "Morgen-toppunkt",
-          "time_peak_end": "Aftennedtrapning start",
-          "time_evening_end": "Aftennedtrapning slut",
           "min_elevation": "Minimum solhøjde",
           "max_elevation": "Maksimum solhøjde",
           "winter_hold_enable": "Aktivér vinter-eftermiddagshold",
-          "winter_hold_until": "Hold dagslys indtil",
           "winter_season_entity": "Vintersæson-entitet (valgfri)",
           "update_interval_seconds": "Periodisk opdateringsinterval"
         }
       },
       "sleep_mode": {
         "title": "Søvntilstand",
-        "description": "Kobl søvntilstand til en entitetstilstand (sidste ændring vinder med kontakten) og konfigurér søvnfarve og lysstyrke.",
+        "description": "Kobl søvntilstand til en entitetstilstand (sidste ændring vinder med kontakten) og konfigurér søvnfarvetilstand, RGB-farve og ekskluderinger. Justér søvn-Kelvin og lysstyrke direkte via konfigurationsentiteterne.",
         "data": {
           "sleep_entity": "Entitet til søvntilstand (valgfri)",
           "sleep_states": "Tilstande for søvntilstand (kommasepareret)",
           "sleep_color_mode": "Farvetilstand i søvntilstand",
-          "sleep_kelvin": "Farvetemperatur i søvntilstand",
           "sleep_rgb_color": "RGB-farve i søvntilstand",
-          "sleep_brightness_pct": "Lysstyrke i søvntilstand",
           "sleep_turn_on_transition_seconds": "Tændingsovergang i søvntilstand",
           "sleep_non_rgb_policy": "Politik for ikke-RGB-lys i RGB-søvntilstand",
           "sleep_exclude_target": "Lys ekskluderet i søvntilstand"
@@ -114,12 +101,10 @@
       },
       "overrides_transitions": {
         "title": "Overgange og manuelle overstyringer",
-        "description": "Konfigurér tændingspolitik, overgangstider og registrering af manuelle justeringer.",
+        "description": "Konfigurér tændingspolitik, afvigelsestolerancer og politikker for manuelle overstyringer. Justér tændings- og tilpasningsovergangstider direkte via konfigurationsentiteterne.",
         "data": {
           "turn_on_attribute_policy": "Politik ved tænding med attributter",
           "turn_on_transition_enable": "Aktivér tændingsovergang",
-          "turn_on_transition_seconds": "Tændingsovergang",
-          "adaptation_transition_seconds": "Tilpasningsovergang",
           "manual_override_detection": "Registrér manuelle justeringer",
           "brightness_tolerance_pct": "Tolerance for lysstyrkeafvigelse",
           "kelvin_tolerance": "Tolerance for Kelvin-afvigelse",
@@ -231,6 +216,69 @@
       "reset_manual_overrides": {
         "name": "Nulstil manuelle overstyringer"
       }
+    },
+    "number": {
+      "min_kelvin": {
+        "name": "Minimum farvetemperatur"
+      },
+      "max_kelvin": {
+        "name": "Maksimum farvetemperatur"
+      },
+      "min_brightness_pct": {
+        "name": "Minimum lysstyrke"
+      },
+      "max_brightness_pct": {
+        "name": "Maksimum lysstyrke"
+      },
+      "sleep_kelvin": {
+        "name": "Farvetemperatur i søvntilstand"
+      },
+      "sleep_brightness_pct": {
+        "name": "Lysstyrke i søvntilstand"
+      },
+      "turn_on_transition_seconds": {
+        "name": "Tændingsovergang"
+      },
+      "adaptation_transition_seconds": {
+        "name": "Tilpasningsovergang"
+      }
+    },
+    "select": {
+      "calculation_mode": {
+        "name": "Beregningstilstand",
+        "state": {
+          "time": "Tidsplan",
+          "hybrid_winter": "Hybrid vinter",
+          "sun": "Solhøjde"
+        }
+      },
+      "curve_shape": {
+        "name": "Kurveform",
+        "state": {
+          "sinusoidal": "Sinusformet",
+          "sigmoid": "Sigmoid",
+          "linear": "Lineær",
+          "logarithmic": "Logaritmisk",
+          "quintic": "Kvintisk"
+        }
+      }
+    },
+    "time": {
+      "time_morning_start": {
+        "name": "Morgenstart"
+      },
+      "time_peak_start": {
+        "name": "Morgen-toppunkt"
+      },
+      "time_peak_end": {
+        "name": "Aftennedtrapning start"
+      },
+      "time_evening_end": {
+        "name": "Aftennedtrapning slut"
+      },
+      "winter_hold_until": {
+        "name": "Vinterhold indtil"
+      }
     }
   },
   "services": {
@@ -317,6 +365,12 @@
     },
     "missing_manual_control_flag": {
       "message": "Angiv mindst én af 'brightness' eller 'color' ved kald til set_manual_control."
+    },
+    "kelvin_range_invalid": {
+      "message": "Minimum farvetemperatur skal være lavere end maksimum farvetemperatur."
+    },
+    "brightness_range_invalid": {
+      "message": "Minimum lysstyrke må ikke overstige maksimum lysstyrke."
     }
   }
 }

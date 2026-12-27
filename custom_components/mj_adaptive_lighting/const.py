@@ -12,6 +12,9 @@ PLATFORMS: list[Platform] = [
     Platform.SENSOR,
     Platform.BINARY_SENSOR,
     Platform.BUTTON,
+    Platform.NUMBER,
+    Platform.SELECT,
+    Platform.TIME,
 ]
 
 # Configuration & option keys
@@ -173,6 +176,8 @@ OWN_CONTEXT_TTL_SECONDS = 120.0
 MAX_OWN_CONTEXTS = 500
 MIN_BRIGHTNESS_UPDATE_DELTA = 1
 MIN_KELVIN_UPDATE_DELTA = 25
+SENSOR_KELVIN_ROUNDING_STEP = 5
+PERIODIC_TRANSITION_INTERVAL_RATIO = 0.8
 
 # Service names & attributes
 SERVICE_APPLY = "apply"

@@ -1,0 +1,196 @@
+"""Unit tests for CONFIG entities (number, select, time) and recorder-friendly sensors."""
+
+from __future__ import annotations
+
+from datetime import datetime, time, timezone
+import unittest
+
+from tests.ha_stubs import (
+    StubConfigEntry,
+    StubEntityEntry,
+    StubHomeAssistant,
+    StubServiceValidationError,
+    install_ha_stubs,
+    set_stub_now,
+)
+
+install_ha_stubs()
+
+from custom_components.mj_adaptive_lighting.circadian import CircadianSnapshot  # noqa: E402
+from custom_components.mj_adaptive_lighting.const import (  # noqa: E402
+    CONF_CALCULATION_MODE,
+    CONF_CURVE_SHAPE,
+    CONF_MAX_KELVIN,
+    CONF_MIN_KELVIN,
+    CONF_TIME_MORNING_START,
+    CONF_TURN_ON_TRANSITION_SECONDS,
+)
+from custom_components.mj_adaptive_lighting.interceptor import get_hub  # noqa: E402
+from custom_components.mj_adaptive_lighting.manager import (  # noqa: E402
+    AdaptiveLightingConfig,
+    AdaptiveLightingManager,
+)
+from custom_components.mj_adaptive_lighting.number import (  # noqa: E402
+    AdaptiveLightingConfigNumber,
+    NUMBER_SPECS,
+)
+from custom_components.mj_adaptive_lighting.select import (  # noqa: E402
+    AdaptiveLightingConfigSelect,
+    SELECT_SPECS,
+)
+from custom_components.mj_adaptive_lighting.sensor import (  # noqa: E402
+    AdaptiveLightingColorTempSensor,
+    AdaptiveLightingManualOverridesSensor,
+    AdaptiveLightingProgressSensor,
+)
+from custom_components.mj_adaptive_lighting.time import (  # noqa: E402
+    AdaptiveLightingConfigTime,
+    TIME_SPECS,
+)
+
+
+class TestConfigEntitiesAndSensors(unittest.IsolatedAsyncioTestCase):
+    """Verify live CONFIG entities, cross-bound validation, and quantized sensor states."""
+
+    async def asyncSetUp(self) -> None:
+        set_stub_now(datetime(2026, 12, 27, 13, 0, tzinfo=timezone.utc))
+        self.hass = StubHomeAssistant()
+        self.entry = StubConfigEntry(
+            entry_id="entry_cfg",
+            title="House",
+            data={"name": "House", "target": {"label_id": ["adaptive"]}},
+            options={
+                CONF_MIN_KELVIN: 2200,
+                CONF_MAX_KELVIN: 4000,
+                CONF_CALCULATION_MODE: "time",
+                CONF_CURVE_SHAPE: "sinusoidal",
+                CONF_TIME_MORNING_START: "06:00:00",
+            },
+        )
+        self.hub = get_hub(self.hass)
+        config = AdaptiveLightingConfig.from_mappings(self.entry.data, self.entry.options)
+        self.manager = AdaptiveLightingManager(
+            self.hass,
+            self.entry.entry_id,
+            config,
+            self.hub,
+            entry=self.entry,
+        )
+        await self.manager.async_start()
+
+    async def asyncTearDown(self) -> None:
+        await self.manager.async_shutdown()
+        set_stub_now(None)
+
+    async def test_number_entities_persist_live_and_validate_bounds(self) -> None:
+        self.assertEqual(len(NUMBER_SPECS), 8)
+        entities = {
+            spec.key: AdaptiveLightingConfigNumber(self.manager, spec)
+            for spec in NUMBER_SPECS
+        }
+
+        self.assertEqual(entities["min_kelvin"].native_value, 2200.0)
+        self.assertEqual(entities["max_kelvin"].native_value, 4000.0)
+
+        # Valid update persists directly to ConfigEntry.options and updates snapshot
+        await entities["max_kelvin"].async_set_native_value(4500.0)
+        self.assertEqual(self.entry.options[CONF_MAX_KELVIN], 4500)
+        self.assertEqual(self.manager.config.max_kelvin, 4500)
+        self.assertEqual(self.manager.snapshot.color_temp_kelvin, 4500)
+
+        # Float transition update
+        await entities["turn_on_transition_seconds"].async_set_native_value(1.2)
+        self.assertEqual(self.entry.options[CONF_TURN_ON_TRANSITION_SECONDS], 1.2)
+        self.assertEqual(self.manager.config.turn_on_transition_seconds, 1.2)
+
+        # Cross-bound Kelvin validation raises translated ServiceValidationError
+        with self.assertRaises(StubServiceValidationError) as ctx_min:
+            await entities["min_kelvin"].async_set_native_value(4500.0)
+        self.assertEqual(ctx_min.exception.translation_key, "kelvin_range_invalid")
+
+        with self.assertRaises(StubServiceValidationError) as ctx_max:
+            await entities["max_kelvin"].async_set_native_value(2000.0)
+        self.assertEqual(ctx_max.exception.translation_key, "kelvin_range_invalid")
+
+        # Cross-bound brightness validation
+        with self.assertRaises(StubServiceValidationError) as ctx_bmin:
+            await entities["min_brightness_pct"].async_set_native_value(101.0)
+        self.assertEqual(ctx_bmin.exception.translation_key, "brightness_range_invalid")
+
+        await entities["min_brightness_pct"].async_set_native_value(40.0)
+        with self.assertRaises(StubServiceValidationError) as ctx_bmax:
+            await entities["max_brightness_pct"].async_set_native_value(30.0)
+        self.assertEqual(ctx_bmax.exception.translation_key, "brightness_range_invalid")
+
+    async def test_select_entities_persist_mode_and_curve_live(self) -> None:
+        self.assertEqual(len(SELECT_SPECS), 2)
+        entities = {
+            spec.key: AdaptiveLightingConfigSelect(self.manager, spec)
+            for spec in SELECT_SPECS
+        }
+        self.assertEqual(entities["calculation_mode"].current_option, "time")
+        self.assertEqual(entities["curve_shape"].current_option, "sinusoidal")
+
+        await entities["calculation_mode"].async_select_option("hybrid_winter")
+        await entities["curve_shape"].async_select_option("quintic")
+
+        self.assertEqual(self.entry.options[CONF_CALCULATION_MODE], "hybrid_winter")
+        self.assertEqual(self.entry.options[CONF_CURVE_SHAPE], "quintic")
+        self.assertEqual(self.manager.config.calculation_mode, "hybrid_winter")
+        self.assertEqual(self.manager.config.curve_shape, "quintic")
+
+    async def test_time_entities_persist_hh_mm_ss_live(self) -> None:
+        self.assertEqual(len(TIME_SPECS), 5)
+        entities = {
+            spec.key: AdaptiveLightingConfigTime(self.manager, spec)
+            for spec in TIME_SPECS
+        }
+        self.assertEqual(entities["time_morning_start"].native_value, time(6, 0, 0))
+
+        await entities["time_morning_start"].async_set_value(time(5, 45, 0))
+        self.assertEqual(self.entry.options[CONF_TIME_MORNING_START], "05:45:00")
+        self.assertEqual(self.manager.config.time_morning_start, "05:45:00")
+        self.assertEqual(entities["time_morning_start"].native_value, time(5, 45, 0))
+
+    def test_recorder_friendly_sensor_rounding_and_hardware_group_attributes(self) -> None:
+        self.hass.entity_registry.add(
+            StubEntityEntry(
+                entity_id="light.kitchen_spots", labels={"adaptive"}, platform="zha"
+            )
+        )
+        self.hass.states.async_set(
+            "light.kitchen_spots",
+            "off",
+            {"group_entities": ["light.kitchen_1", "light.kitchen_2"]},
+            fire_event=False,
+        )
+        self.manager.refresh_targets()
+
+        # Inject a non-rounded snapshot to verify exact 5K and 1% rounding
+        self.manager._snapshot = CircadianSnapshot(
+            progress_factor=0.6789,
+            color_temp_kelvin=3423,
+            brightness_pct=72,
+            brightness_255=184,
+            rgb_color=(255, 0, 0),
+            is_sleep_active=False,
+            is_sleep_rgb_active=False,
+        )
+
+        ct_sensor = AdaptiveLightingColorTempSensor(self.manager)
+        self.assertEqual(ct_sensor.native_value, 3425)
+        self.assertEqual(ct_sensor.extra_state_attributes["exact_kelvin"], 3423)
+
+        prog_sensor = AdaptiveLightingProgressSensor(self.manager)
+        self.assertEqual(prog_sensor.native_value, 68)
+        self.assertIsInstance(prog_sensor.native_value, int)
+
+        ov_sensor = AdaptiveLightingManualOverridesSensor(self.manager)
+        self.assertEqual(
+            ov_sensor.extra_state_attributes["hardware_groups"],
+            ["light.kitchen_spots"],
+        )
+
+
+if __name__ == "__main__":
+    unittest.main()
