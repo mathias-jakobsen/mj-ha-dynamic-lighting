@@ -2,6 +2,11 @@
 
 All notable changes to Dynamic Lighting are documented in this file.
 
+## [v2.0.1] - 2026-12-27
+
+### Fixed
+- Prevented double-unsubscribe errors on one-shot `EVENT_HOMEASSISTANT_STARTED` and `EVENT_HOMEASSISTANT_STOP` listeners when unloading or removing a config entry after the event has already fired.
+
 ## [v2.0.0] - 2026-12-27
 
 ### Changed

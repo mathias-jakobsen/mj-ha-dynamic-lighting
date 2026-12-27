@@ -549,6 +549,8 @@ class DynamicLightingManager:
         self._listeners: list[Callable[[], None]] = []
         self._unsubs: list[Callable[[], None]] = []
         self._timer_unsub: Callable[[], None] | None = None
+        self._started_unsub: Callable[[], None] | None = None
+        self._stop_unsub: Callable[[], None] | None = None
         self._snapshot: CircadianSnapshot = self._compute_snapshot()
         self._paused: bool = False
         self._pause_reason: str | None = None
@@ -796,18 +798,14 @@ class DynamicLightingManager:
             )
 
         # Stop periodic ticks immediately when Home Assistant starts shutting down
-        self._unsubs.append(
-            self.hass.bus.async_listen_once(
-                EVENT_HOMEASSISTANT_STOP, self._handle_ha_stop
-            )
+        self._stop_unsub = self.hass.bus.async_listen_once(
+            EVENT_HOMEASSISTANT_STOP, self._handle_ha_stop
         )
 
         # Post-startup resync once HA finishes loading ZHA/Hue/deCONZ groups
         if not getattr(self.hass, "is_running", True):
-            self._unsubs.append(
-                self.hass.bus.async_listen_once(
-                    EVENT_HOMEASSISTANT_STARTED, self._handle_ha_started
-                )
+            self._started_unsub = self.hass.bus.async_listen_once(
+                EVENT_HOMEASSISTANT_STARTED, self._handle_ha_started
             )
 
         self._schedule_periodic_timer()
@@ -816,6 +814,7 @@ class DynamicLightingManager:
     @callback
     def _handle_ha_stop(self, _event: Event) -> None:
         """Halt periodic ticks and pending adaptations immediately on HA shutdown."""
+        self._stop_unsub = None
         self._stopping = True
         if self._timer_unsub is not None:
             self._timer_unsub()
@@ -826,6 +825,7 @@ class DynamicLightingManager:
     @callback
     def _handle_ha_started(self, _event: Event) -> None:
         """Re-resolve hardware groups and sync already-on lights after HA startup completes."""
+        self._started_unsub = None
         self.refresh_targets()
         self._evaluate_pause_state()
         self._snapshot = self._compute_snapshot()
@@ -852,6 +852,12 @@ class DynamicLightingManager:
         if self._timer_unsub is not None:
             self._timer_unsub()
             self._timer_unsub = None
+        if self._started_unsub is not None:
+            self._started_unsub()
+            self._started_unsub = None
+        if self._stop_unsub is not None:
+            self._stop_unsub()
+            self._stop_unsub = None
         for unsub in self._unsubs:
             unsub()
         self._unsubs.clear()
