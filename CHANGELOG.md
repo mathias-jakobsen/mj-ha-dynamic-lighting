@@ -2,6 +2,11 @@
 
 All notable changes to MJ Adaptive Lighting are documented in this file.
 
+## [v1.1.2] - 2026-12-27
+
+### Fixed
+- Added `EVENT_HOMEASSISTANT_STOP` and `hass.is_stopping` shutdown guards to halt periodic ticks, state reactions, and light commands immediately when Home Assistant shuts down, preventing transient ZHA/bridge warnings during restarts.
+
 ## [v1.1.1] - 2026-12-27
 
 ### Changed

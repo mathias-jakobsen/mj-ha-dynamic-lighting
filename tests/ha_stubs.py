@@ -337,6 +337,7 @@ class StubHomeAssistant:
         self.device_registry = StubDeviceRegistry()
         self.area_registry = StubAreaRegistry()
         self.is_running: bool = True
+        self.is_stopping: bool = False
         self.scheduled_callbacks: list[tuple[float, Callable[[Any], Any], bool]] = []
         self.periodic_callbacks: list[Callable[[Any], Any]] = []
 

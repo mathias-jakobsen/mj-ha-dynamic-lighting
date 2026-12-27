@@ -11,7 +11,11 @@ import time
 from typing import Any
 
 from homeassistant.config_entries import ConfigEntry
-from homeassistant.const import EVENT_HOMEASSISTANT_STARTED, EVENT_STATE_CHANGED
+from homeassistant.const import (
+    EVENT_HOMEASSISTANT_STARTED,
+    EVENT_HOMEASSISTANT_STOP,
+    EVENT_STATE_CHANGED,
+)
 from homeassistant.core import Context, Event, HomeAssistant, ServiceCall, State, callback
 from homeassistant.helpers import (
     area_registry as ar,
@@ -548,7 +552,12 @@ class AdaptiveLightingManager:
         self._snapshot: CircadianSnapshot = self._compute_snapshot()
         self._paused: bool = False
         self._pause_reason: str | None = None
+        self._stopping: bool = False
         self._background_tasks: set[asyncio.Task[Any]] = set()
+
+    def _is_stopping(self) -> bool:
+        """Return True if this manager or Home Assistant Core is shutting down."""
+        return self._stopping or bool(getattr(self.hass, "is_stopping", False))
 
     @property
     def profile_name(self) -> str:
@@ -786,6 +795,13 @@ class AdaptiveLightingManager:
                 self.hass.bus.async_listen(reg_event, self._handle_registry_updated)
             )
 
+        # Stop periodic ticks immediately when Home Assistant starts shutting down
+        self._unsubs.append(
+            self.hass.bus.async_listen_once(
+                EVENT_HOMEASSISTANT_STOP, self._handle_ha_stop
+            )
+        )
+
         # Post-startup resync once HA finishes loading ZHA/Hue/deCONZ groups
         if not getattr(self.hass, "is_running", True):
             self._unsubs.append(
@@ -796,6 +812,16 @@ class AdaptiveLightingManager:
 
         self._schedule_periodic_timer()
         self._notify_listeners()
+
+    @callback
+    def _handle_ha_stop(self, _event: Event) -> None:
+        """Halt periodic ticks and pending adaptations immediately on HA shutdown."""
+        self._stopping = True
+        if self._timer_unsub is not None:
+            self._timer_unsub()
+            self._timer_unsub = None
+        for task in list(self._background_tasks):
+            task.cancel()
 
     @callback
     def _handle_ha_started(self, _event: Event) -> None:
@@ -822,6 +848,7 @@ class AdaptiveLightingManager:
 
     async def async_shutdown(self) -> None:
         """Stop all listeners, timers, pending tasks, and unregister from hub."""
+        self._stopping = True
         if self._timer_unsub is not None:
             self._timer_unsub()
             self._timer_unsub = None
@@ -1001,6 +1028,8 @@ class AdaptiveLightingManager:
 
     async def _async_handle_periodic_tick(self, _now: Any) -> None:
         """Run periodic circadian calculation and background light adaptation."""
+        if self._is_stopping():
+            return
         previous_snapshot = self._snapshot
         self._snapshot = self._compute_snapshot()
         self._notify_listeners()
@@ -1013,6 +1042,8 @@ class AdaptiveLightingManager:
     @callback
     def _async_handle_state_changed(self, event: Event) -> None:
         """React to bound entity changes, solar elevation changes, and managed light events."""
+        if self._is_stopping():
+            return
         entity_id: str | None = event.data.get("entity_id")
         if not entity_id:
             return
@@ -1610,6 +1641,8 @@ class AdaptiveLightingManager:
         previous_snapshot: CircadianSnapshot | None = None,
     ) -> int:
         """Evaluate candidate lights and apply circadian updates in batched buckets."""
+        if self._is_stopping():
+            return 0
         prior_snapshot = (
             previous_snapshot if previous_snapshot is not None else self._snapshot
         )

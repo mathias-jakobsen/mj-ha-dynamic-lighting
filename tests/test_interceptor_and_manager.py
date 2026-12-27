@@ -549,6 +549,24 @@ class TestInterceptorAndManager(unittest.IsolatedAsyncioTestCase):
             )
         )
 
+    async def test_shutdown_guard_suppresses_ticks_and_apply(self) -> None:
+        """Manager halts periodic ticks and light commands immediately on HA shutdown."""
+        self.hass.states.async_set("zone.home", "1", fire_event=False)
+        self.hass.states.async_set(
+            "light.dining_up",
+            "on",
+            {"supported_color_modes": ["color_temp"], "brightness": 50, "color_temp_kelvin": 2200},
+            fire_event=False,
+        )
+        self.recorded_light_calls.clear()
+
+        self.hass.is_stopping = True
+        self.hass.bus.async_fire("homeassistant_stop")
+        await self.manager._async_handle_periodic_tick(None)
+        applied = await self.manager.async_apply(is_mode_transition=True)
+        self.assertEqual(applied, 0)
+        self.assertEqual(len(self.recorded_light_calls), 0)
+
     async def test_periodic_tick_respects_presence_gating(self) -> None:
         self.hass.states.async_set(
             "light.dining_up",
