@@ -114,18 +114,35 @@ Each profile creates everyday operational controls and diagnostic sensors, plus 
 
 ### `dynamic_lighting.apply`
 
-Immediately adapt active managed lights for one or all profiles:
+Immediately adapt active managed lights for one profile, specific lights, or all profiles.
+
+| Parameter | Required | Default | Description |
+| :--- | :--- | :--- | :--- |
+| `config_entry_id` | No | All profiles | Optional Dynamic Lighting profile entry ID to target. |
+| `entity_id` | No | All managed lights | Optional list of specific `light` entities to adapt. |
+| `reset_overrides` | No | `true` | Clear tracked manual overrides before adapting. |
+| `transition` | No | Profile default | Optional transition duration in seconds (`0`–`600`, step `0.5`). |
+| `adapt_brightness` | No | Profile setting | Optionally force brightness adaptation `true` or `false` for this call. |
+| `adapt_color` | No | Profile setting | Optionally force color temperature or sleep RGB adaptation `true` or `false` for this call. |
 
 ```yaml
 action: dynamic_lighting.apply
 data:
+  entity_id:
+    - light.living_room_lamp
   reset_overrides: true
   transition: 2
 ```
 
 ### `dynamic_lighting.reset_manual_control`
 
-Clear manual overrides for specific lights or an entire profile and optionally re-adapt immediately:
+Clear manual overrides for specific lights or an entire profile and optionally re-adapt immediately.
+
+| Parameter | Required | Default | Description |
+| :--- | :--- | :--- | :--- |
+| `config_entry_id` | No | All profiles | Optional Dynamic Lighting profile entry ID to clear. |
+| `entity_id` | No | All managed lights | Optional list of specific `light` entities to clear. |
+| `apply_after_reset` | No | `true` | Immediately re-adapt active lights after clearing manual overrides. |
 
 ```yaml
 action: dynamic_lighting.reset_manual_control
@@ -137,7 +154,14 @@ data:
 
 ### `dynamic_lighting.set_manual_control`
 
-Programmatically lock or unlock brightness and/or color adaptation for specific lights:
+Programmatically lock (`true`) or unlock (`false`) brightness and/or color adaptation for specific managed lights. At least one of `brightness` or `color` must be provided.
+
+| Parameter | Required | Default | Description |
+| :--- | :--- | :--- | :--- |
+| `config_entry_id` | No | All profiles | Optional Dynamic Lighting profile entry ID to target. |
+| `entity_id` | No | All managed lights | Optional list of specific `light` entities to lock or unlock. |
+| `brightness` | No | — | Set `true` to pause brightness adaptation or `false` to resume it. |
+| `color` | No | — | Set `true` to pause color adaptation or `false` to resume it. |
 
 ```yaml
 action: dynamic_lighting.set_manual_control
