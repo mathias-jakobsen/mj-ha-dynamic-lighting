@@ -91,7 +91,7 @@
         "description": "Kobl søvntilstand til en entitetstilstand (sidste ændring vinder med kontakten) og konfigurér søvnfarvetilstand, RGB-farve og ekskluderinger. Justér søvn-Kelvin og lysstyrke direkte via konfigurationsentiteterne.",
         "data": {
           "sleep_entity": "Entitet til søvntilstand (valgfri)",
-          "sleep_states": "Tilstande for søvntilstand (kommasepareret)",
+          "sleep_states": "Tilstande for søvntilstand",
           "sleep_color_mode": "Farvetilstand i søvntilstand",
           "sleep_rgb_color": "RGB-farve i søvntilstand",
           "sleep_turn_on_transition_seconds": "Tændingsovergang i søvntilstand",
@@ -119,7 +119,7 @@
         "description": "Kobl en uafhængig pause-entitet (f.eks. Cleaning eller Vacation) og valgfri tilstedeværelsesstyring kun for periodiske baggrundsopdateringer.",
         "data": {
           "pause_entity": "Pause-entitet (valgfri)",
-          "pause_states": "Pause-tilstande (kommasepareret)",
+          "pause_states": "Pause-tilstande",
           "presence_entity": "Tilstedeværelsesentitet kun til periodiske opdateringer (valgfri)"
         }
       }

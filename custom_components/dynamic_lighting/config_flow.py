@@ -13,7 +13,7 @@ from homeassistant.config_entries import (
     ConfigFlowResult,
     OptionsFlow,
 )
-from homeassistant.core import callback
+from homeassistant.core import HomeAssistant, callback
 from homeassistant.helpers import selector
 
 from .const import (
@@ -99,7 +99,41 @@ from .const import (
     SLEEP_COLOR_MODES,
     SLEEP_NON_RGB_POLICIES,
     TURN_ON_POLICIES,
+    UNAVAILABLE_STATES,
 )
+
+TRIGGER_ENTITY_DOMAINS: list[str] = [
+    "input_select",
+    "select",
+    "input_boolean",
+    "binary_sensor",
+    "switch",
+    "sensor",
+    "schedule",
+]
+
+WINTER_SEASON_DOMAINS: list[str] = [
+    "sensor",
+    "input_select",
+    "select",
+    "binary_sensor",
+    "input_boolean",
+]
+
+PRESENCE_ENTITY_DOMAINS: list[str] = [
+    "zone",
+    "binary_sensor",
+    "input_boolean",
+    "person",
+    "device_tracker",
+    "sensor",
+    "group",
+]
+
+_BINARY_STATE_DOMAINS = frozenset(
+    {"input_boolean", "binary_sensor", "switch", "schedule", "light"}
+)
+_PRESENCE_STATE_DOMAINS = frozenset({"person", "device_tracker"})
 
 
 def _slugify_profile_name(name: str) -> str:
@@ -117,24 +151,84 @@ def _light_target_selector() -> selector.TargetSelector:
     )
 
 
-def _states_to_csv(value: Any, default: list[str]) -> str:
-    """Format a state list or CSV string for text input display."""
+def _normalize_states_list(
+    value: Any, default: list[str] | None = None
+) -> list[str]:
+    """Normalize a state list, sequence, or legacy CSV string into a clean list."""
     if value is None:
-        return ", ".join(default)
+        return list(default) if default is not None else []
     if isinstance(value, str):
-        return value
-    if isinstance(value, (list, tuple, set)):
-        return ", ".join(str(item) for item in value)
-    return ", ".join(default)
+        raw_items = [part.strip() for part in value.split(",") if part.strip()]
+    elif isinstance(value, (list, tuple, set)):
+        raw_items = [str(item).strip() for item in value if str(item).strip()]
+    else:
+        return list(default) if default is not None else []
+
+    seen: set[str] = set()
+    result: list[str] = []
+    for item in raw_items:
+        if item not in seen:
+            seen.add(item)
+            result.append(item)
+    return result
 
 
-def _csv_to_states_list(value: Any) -> list[str]:
-    """Convert a comma-separated string or sequence into a clean list of states."""
-    if isinstance(value, str):
-        return [part.strip() for part in value.split(",") if part.strip()]
-    if isinstance(value, (list, tuple, set)):
-        return [str(item).strip() for item in value if str(item).strip()]
-    return []
+def _build_state_options(
+    hass: HomeAssistant | None,
+    entity_id: str | None,
+    current_values: list[str],
+    defaults: list[str],
+) -> list[str]:
+    """Build dynamic dropdown options from the bound entity's valid states plus saved values."""
+    discovered: list[str] = []
+    has_explicit_entity_options = False
+
+    if hass is not None and entity_id:
+        domain = entity_id.split(".", 1)[0]
+        state = hass.states.get(entity_id)
+        if state is not None:
+            raw_options = state.attributes.get("options")
+            if isinstance(raw_options, (list, tuple)) and raw_options:
+                discovered.extend(
+                    str(opt).strip() for opt in raw_options if str(opt).strip()
+                )
+                has_explicit_entity_options = True
+            if (
+                not has_explicit_entity_options
+                and state.state
+                and state.state not in UNAVAILABLE_STATES
+            ):
+                discovered.append(str(state.state))
+        if not has_explicit_entity_options:
+            if domain in _BINARY_STATE_DOMAINS:
+                discovered.extend(["on", "off"])
+            elif domain in _PRESENCE_STATE_DOMAINS:
+                discovered.extend(["home", "not_home"])
+
+    candidates: list[str] = list(discovered)
+    candidates.extend(current_values)
+    if not has_explicit_entity_options:
+        candidates.extend(defaults)
+
+    seen: set[str] = set()
+    unique: list[str] = []
+    for item in candidates:
+        if item and item not in seen:
+            seen.add(item)
+            unique.append(item)
+    return unique
+
+
+def _states_select_selector(options: list[str]) -> selector.SelectSelector:
+    """Return a multi-select chip dropdown allowing both known states and custom values."""
+    return selector.SelectSelector(
+        selector.SelectSelectorConfig(
+            options=options,
+            multiple=True,
+            custom_value=True,
+            mode=selector.SelectSelectorMode.DROPDOWN,
+        )
+    )
 
 
 def _validate_schedule_input(user_input: dict[str, Any]) -> dict[str, str]:
@@ -542,7 +636,9 @@ class DynamicLightingOptionsFlow(OptionsFlow):
                     description={
                         "suggested_value": current.get(CONF_WINTER_SEASON_ENTITY)
                     },
-                ): selector.EntitySelector(),
+                ): selector.EntitySelector(
+                    selector.EntitySelectorConfig(domain=WINTER_SEASON_DOMAINS)
+                ),
                 vol.Optional(
                     CONF_UPDATE_INTERVAL_SECONDS,
                     default=current.get(
@@ -572,7 +668,7 @@ class DynamicLightingOptionsFlow(OptionsFlow):
             updated = {
                 **self.config_entry.options,
                 CONF_SLEEP_ENTITY: user_input.get(CONF_SLEEP_ENTITY),
-                CONF_SLEEP_STATES: _csv_to_states_list(
+                CONF_SLEEP_STATES: _normalize_states_list(
                     user_input.get(CONF_SLEEP_STATES)
                 ),
                 CONF_SLEEP_COLOR_MODE: user_input[CONF_SLEEP_COLOR_MODE],
@@ -587,18 +683,28 @@ class DynamicLightingOptionsFlow(OptionsFlow):
             }
             return self.async_create_entry(title="", data=updated)
 
+        current_sleep_states = _normalize_states_list(
+            current.get(CONF_SLEEP_STATES), DEFAULT_SLEEP_STATES
+        )
+        sleep_state_options = _build_state_options(
+            self.hass,
+            current.get(CONF_SLEEP_ENTITY),
+            current_sleep_states,
+            DEFAULT_SLEEP_STATES,
+        )
+
         schema = vol.Schema(
             {
                 vol.Optional(
                     CONF_SLEEP_ENTITY,
                     description={"suggested_value": current.get(CONF_SLEEP_ENTITY)},
-                ): selector.EntitySelector(),
+                ): selector.EntitySelector(
+                    selector.EntitySelectorConfig(domain=TRIGGER_ENTITY_DOMAINS)
+                ),
                 vol.Optional(
                     CONF_SLEEP_STATES,
-                    default=_states_to_csv(
-                        current.get(CONF_SLEEP_STATES), DEFAULT_SLEEP_STATES
-                    ),
-                ): selector.TextSelector(),
+                    default=current_sleep_states,
+                ): _states_select_selector(sleep_state_options),
                 vol.Required(
                     CONF_SLEEP_COLOR_MODE,
                     default=current.get(CONF_SLEEP_COLOR_MODE, DEFAULT_SLEEP_COLOR_MODE),
@@ -784,29 +890,41 @@ class DynamicLightingOptionsFlow(OptionsFlow):
             updated = {
                 **self.config_entry.options,
                 CONF_PAUSE_ENTITY: user_input.get(CONF_PAUSE_ENTITY),
-                CONF_PAUSE_STATES: _csv_to_states_list(
+                CONF_PAUSE_STATES: _normalize_states_list(
                     user_input.get(CONF_PAUSE_STATES)
                 ),
                 CONF_PRESENCE_ENTITY: user_input.get(CONF_PRESENCE_ENTITY),
             }
             return self.async_create_entry(title="", data=updated)
 
+        current_pause_states = _normalize_states_list(
+            current.get(CONF_PAUSE_STATES), DEFAULT_PAUSE_STATES
+        )
+        pause_state_options = _build_state_options(
+            self.hass,
+            current.get(CONF_PAUSE_ENTITY),
+            current_pause_states,
+            DEFAULT_PAUSE_STATES,
+        )
+
         schema = vol.Schema(
             {
                 vol.Optional(
                     CONF_PAUSE_ENTITY,
                     description={"suggested_value": current.get(CONF_PAUSE_ENTITY)},
-                ): selector.EntitySelector(),
+                ): selector.EntitySelector(
+                    selector.EntitySelectorConfig(domain=TRIGGER_ENTITY_DOMAINS)
+                ),
                 vol.Optional(
                     CONF_PAUSE_STATES,
-                    default=_states_to_csv(
-                        current.get(CONF_PAUSE_STATES), DEFAULT_PAUSE_STATES
-                    ),
-                ): selector.TextSelector(),
+                    default=current_pause_states,
+                ): _states_select_selector(pause_state_options),
                 vol.Optional(
                     CONF_PRESENCE_ENTITY,
                     description={"suggested_value": current.get(CONF_PRESENCE_ENTITY)},
-                ): selector.EntitySelector(),
+                ): selector.EntitySelector(
+                    selector.EntitySelectorConfig(domain=PRESENCE_ENTITY_DOMAINS)
+                ),
             }
         )
         return self.async_show_form(step_id="gating_pause", data_schema=schema)

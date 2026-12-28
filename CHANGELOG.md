@@ -2,6 +2,12 @@
 
 All notable changes to Dynamic Lighting are documented in this file.
 
+## [v2.0.2] - 2026-12-28
+
+### Changed
+- Upgraded `sleep_states` and `pause_states` in the Options Flow from comma-separated text fields to multi-select chip dropdowns (`SelectSelector` with `multiple=True` and `custom_value=True`) dynamically populated from the bound entity's available states.
+- Added domain filtering to `EntitySelector` fields (`winter_season_entity`, `sleep_entity`, `pause_entity`, and `presence_entity`) for cleaner entity picking.
+
 ## [v2.0.1] - 2026-12-27
 
 ### Fixed

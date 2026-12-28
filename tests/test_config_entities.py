@@ -17,6 +17,10 @@ from tests.ha_stubs import (
 install_ha_stubs()
 
 from custom_components.dynamic_lighting.circadian import CircadianSnapshot  # noqa: E402
+from custom_components.dynamic_lighting.config_flow import (  # noqa: E402
+    _build_state_options,
+    _normalize_states_list,
+)
 from custom_components.dynamic_lighting.const import (  # noqa: E402
     CONF_CALCULATION_MODE,
     CONF_CURVE_SHAPE,
@@ -233,6 +237,42 @@ class TestConfigEntitiesAndSensors(unittest.IsolatedAsyncioTestCase):
             ov_sensor.extra_state_attributes["hardware_groups"],
             ["light.kitchen_spots"],
         )
+
+    def test_options_flow_dynamic_state_selector_helpers(self) -> None:
+        # input_select entity exposes its explicit options cleanly without injecting unrelated defaults
+        self.hass.states.async_set(
+            "input_select.house_mode",
+            "Day",
+            {"options": ["Morning", "Day", "Evening", "Night", "Cleaning", "Vacation"]},
+            fire_event=False,
+        )
+        opts = _build_state_options(
+            self.hass,
+            "input_select.house_mode",
+            ["Night"],
+            ["Night", "on"],
+        )
+        self.assertEqual(
+            opts, ["Morning", "Day", "Evening", "Night", "Cleaning", "Vacation"]
+        )
+
+        # input_boolean exposes canonical on/off options
+        self.hass.states.async_set("input_boolean.sleep_toggle", "off", {}, fire_event=False)
+        bool_opts = _build_state_options(
+            self.hass,
+            "input_boolean.sleep_toggle",
+            ["on"],
+            ["Night", "on"],
+        )
+        self.assertIn("on", bool_opts)
+        self.assertIn("off", bool_opts)
+
+        # Normalizer handles both new list values and legacy CSV strings
+        self.assertEqual(
+            _normalize_states_list("Cleaning, Vacation, Cleaning"),
+            ["Cleaning", "Vacation"],
+        )
+        self.assertEqual(_normalize_states_list(["Night", "Night"]), ["Night"])
 
 
 if __name__ == "__main__":

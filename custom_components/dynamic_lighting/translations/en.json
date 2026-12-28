@@ -91,7 +91,7 @@
         "description": "Bind sleep mode to an entity state (last-writer-wins with the sleep mode switch) and configure sleep color mode, RGB color, and exclusions. Adjust sleep Kelvin and brightness directly via configuration entities.",
         "data": {
           "sleep_entity": "Sleep mode trigger entity (optional)",
-          "sleep_states": "Sleep trigger states (comma-separated)",
+          "sleep_states": "Sleep trigger states",
           "sleep_color_mode": "Sleep color mode",
           "sleep_rgb_color": "Sleep RGB color",
           "sleep_turn_on_transition_seconds": "Sleep turn-on transition",
@@ -119,7 +119,7 @@
         "description": "Bind an independent pause entity (such as Cleaning or Vacation mode) and optional presence gating for periodic background updates only.",
         "data": {
           "pause_entity": "Pause entity (optional)",
-          "pause_states": "Pause states (comma-separated)",
+          "pause_states": "Pause states",
           "presence_entity": "Presence entity for periodic ticks only (optional)"
         }
       }

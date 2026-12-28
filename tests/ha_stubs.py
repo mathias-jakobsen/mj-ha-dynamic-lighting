@@ -541,6 +541,51 @@ def install_ha_stubs() -> None:
     sys.modules["homeassistant.helpers.restore_state"] = rs_mod
     helpers_mod.restore_state = rs_mod  # type: ignore[attr-defined]
 
+    sel_helper_mod = types.ModuleType("homeassistant.helpers.selector")
+
+    class _DummySelector:
+        def __init__(self, config: Any = None) -> None:
+            self.config = config
+
+    class _DummyConfig:
+        def __init__(self, **kwargs: Any) -> None:
+            self.__dict__.update(kwargs)
+
+    class _DummyMode:
+        DROPDOWN = "dropdown"
+        SLIDER = "slider"
+        BOX = "box"
+
+    class _DummyUnit:
+        KELVIN = "kelvin"
+
+    for name in (
+        "TargetSelector",
+        "EntitySelector",
+        "SelectSelector",
+        "TextSelector",
+        "BooleanSelector",
+        "NumberSelector",
+        "ColorTempSelector",
+        "ColorRGBSelector",
+        "TimeSelector",
+    ):
+        setattr(sel_helper_mod, name, _DummySelector)
+    for name in (
+        "TargetSelectorConfig",
+        "EntityFilterSelectorConfig",
+        "EntitySelectorConfig",
+        "SelectSelectorConfig",
+        "NumberSelectorConfig",
+        "ColorTempSelectorConfig",
+    ):
+        setattr(sel_helper_mod, name, _DummyConfig)
+    sel_helper_mod.SelectSelectorMode = _DummyMode  # type: ignore[attr-defined]
+    sel_helper_mod.NumberSelectorMode = _DummyMode  # type: ignore[attr-defined]
+    sel_helper_mod.ColorTempSelectorUnit = _DummyUnit  # type: ignore[attr-defined]
+    sys.modules["homeassistant.helpers.selector"] = sel_helper_mod
+    helpers_mod.selector = sel_helper_mod  # type: ignore[attr-defined]
+
     event_mod = types.ModuleType("homeassistant.helpers.event")
 
     def _async_call_later(
