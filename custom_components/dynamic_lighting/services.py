@@ -27,6 +27,7 @@ from .const import (
 )
 from .interceptor import DynamicLightingHub, get_hub
 from .manager import DynamicLightingManager
+from .targets import expand_software_light_groups
 
 APPLY_SCHEMA = vol.Schema(
     {
@@ -60,6 +61,7 @@ SET_MANUAL_CONTROL_SCHEMA = vol.Schema(
 
 
 def _resolve_target_managers(
+    hass: HomeAssistant,
     hub: DynamicLightingHub,
     config_entry_id: str | None,
     entity_ids: str | list[str] | None,
@@ -72,6 +74,9 @@ def _resolve_target_managers(
         normalized_entities = list(entity_ids)
     else:
         normalized_entities = None
+
+    if normalized_entities:
+        normalized_entities, _ = expand_software_light_groups(hass, normalized_entities)
 
     managers = hub.managers
     if not managers:
@@ -96,9 +101,9 @@ def _resolve_target_managers(
         for entity_id in normalized_entities:
             owner = hub.get_owner_manager(entity_id)
             if owner is None:
-                parent_group = hub.get_member_parent(entity_id)
-                if parent_group is not None:
-                    owner = hub.get_owner_manager(parent_group)
+                parent_info = hub.get_member_parent(entity_id)
+                if parent_info is not None:
+                    owner = parent_info[0]
             if owner is None:
                 unmanaged.append(entity_id)
             else:
@@ -128,7 +133,7 @@ def async_register_services(hass: HomeAssistant) -> None:
         adapt_brightness: bool | None = call.data.get(ATTR_ADAPT_BRIGHTNESS)
         adapt_color: bool | None = call.data.get(ATTR_ADAPT_COLOR)
 
-        targets = _resolve_target_managers(hub, config_entry_id, entity_ids)
+        targets = _resolve_target_managers(hass, hub, config_entry_id, entity_ids)
         for manager, scoped_entities in targets:
             await manager.async_apply(
                 entity_ids=scoped_entities,
@@ -146,7 +151,7 @@ def async_register_services(hass: HomeAssistant) -> None:
         entity_ids: list[str] | None = call.data.get(ATTR_ENTITY_ID)
         apply_after_reset: bool = bool(call.data.get(ATTR_APPLY_AFTER_RESET, True))
 
-        targets = _resolve_target_managers(hub, config_entry_id, entity_ids)
+        targets = _resolve_target_managers(hass, hub, config_entry_id, entity_ids)
         for manager, scoped_entities in targets:
             await manager.async_reset_manual_control(
                 entity_ids=scoped_entities,
@@ -166,7 +171,7 @@ def async_register_services(hass: HomeAssistant) -> None:
                 translation_key="missing_manual_control_flag",
             )
 
-        targets = _resolve_target_managers(hub, config_entry_id, entity_ids)
+        targets = _resolve_target_managers(hass, hub, config_entry_id, entity_ids)
         for manager, scoped_entities in targets:
             manager.set_manual_control(
                 scoped_entities,

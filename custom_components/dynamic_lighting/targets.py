@@ -89,6 +89,25 @@ def _extract_member_light_ids(attrs: Mapping[str, Any], keys: tuple[str, ...]) -
     return members
 
 
+def is_dynamic_areas_group(
+    hass: HomeAssistant,
+    entity_id: str,
+    *,
+    ent_reg: Any | None = None,
+) -> bool:
+    """Return True if entity_id is a Dynamic Areas synthetic smart light group."""
+    if not entity_id.startswith("light."):
+        return False
+    ent_registry = ent_reg if ent_reg is not None else er.async_get(hass)
+    reg_entry = ent_registry.async_get(entity_id)
+    platform = getattr(reg_entry, "platform", None) if reg_entry is not None else None
+    if platform == "dynamic_areas":
+        return True
+    state = hass.states.get(entity_id)
+    attrs: Mapping[str, Any] = state.attributes if state is not None else {}
+    return bool(attrs.get("is_dynamic_areas_group"))
+
+
 def classify_light_group(
     hass: HomeAssistant,
     entity_id: str,
@@ -112,8 +131,8 @@ def classify_light_group(
     state = hass.states.get(entity_id)
     attrs: Mapping[str, Any] = state.attributes if state is not None else {}
 
-    # 1. Home Assistant software Light Group (group platform) -> always expand
-    if platform == "group":
+    # 1. Home Assistant software Light Group or Dynamic Areas smart light group -> always expand
+    if platform in ("group", "dynamic_areas") or attrs.get("is_dynamic_areas_group"):
         members = _extract_member_light_ids(attrs, ("entity_id", "entity_ids"))
         return (GROUP_KIND_SOFTWARE, members)
 
@@ -161,6 +180,7 @@ def expand_software_light_groups(
     entity_ids: list[str],
     *,
     ranks: dict[str, int] | None = None,
+    expand_dynamic_areas: bool = True,
 ) -> tuple[list[str], dict[str, int]]:
     """Recursively expand Home Assistant software light groups into underlying lights."""
     ent_reg = er.async_get(hass)
@@ -173,13 +193,26 @@ def expand_software_light_groups(
         if entity_id in visited:
             return
         visited.add(entity_id)
+        is_dynamic_areas = is_dynamic_areas_group(hass, entity_id, ent_reg=ent_reg)
+        if is_dynamic_areas and not expand_dynamic_areas:
+            prev_rank = out_ranks.get(entity_id, 0)
+            if rank > prev_rank:
+                out_ranks[entity_id] = rank
+            if entity_id not in seen_out:
+                seen_out.add(entity_id)
+                ordered.append(entity_id)
+            return
         kind, members = classify_light_group(
             hass, entity_id, ent_reg=ent_reg, dev_reg=dev_reg
         )
-        if kind == GROUP_KIND_SOFTWARE and members:
-            for member in members:
-                _expand_one(member, rank, visited)
-            return
+        if kind == GROUP_KIND_SOFTWARE:
+            if members:
+                for member in members:
+                    _expand_one(member, rank, visited)
+                return
+            if is_dynamic_areas:
+                # Never treat an empty or not-yet-populated Dynamic Areas group as a concrete bulb
+                return
         prev_rank = out_ranks.get(entity_id, 0)
         if rank > prev_rank:
             out_ranks[entity_id] = rank
@@ -330,6 +363,10 @@ def resolve_light_target_with_ranks(
                 continue
             if exclude_hidden and entry.hidden_by is not None:
                 continue
+            if getattr(entry, "platform", None) == "dynamic_areas":
+                # Synthetic Dynamic Areas smart light groups are skipped in area/floor/label scans
+                # because their underlying concrete lights are already matched directly.
+                continue
 
             entry_device_id = entry.device_id
             effective_area_id = entry.area_id or (
@@ -375,7 +412,9 @@ def resolve_service_call_lights(
                 cleaned = val.strip()
                 if cleaned == "all" and key == "entity_id":
                     return sorted(
-                        st.entity_id for st in hass.states.async_all("light")
+                        st.entity_id
+                        for st in hass.states.async_all("light")
+                        if not is_dynamic_areas_group(hass, st.entity_id)
                     )
                 if cleaned:
                     combined.append(cleaned)
@@ -392,7 +431,11 @@ def resolve_service_call_lights(
         exclude_hidden=False,
         prefer_groups=False,
     )
-    expanded, _ = expand_software_light_groups(hass, entities)
+    # Keep Dynamic Areas smart light groups unexpanded on outer light.turn_on / light.toggle
+    # interception so Dynamic Areas can apply active-only filtering before issuing inner turn_on calls.
+    expanded, _ = expand_software_light_groups(
+        hass, entities, expand_dynamic_areas=False
+    )
     return expanded
 
 

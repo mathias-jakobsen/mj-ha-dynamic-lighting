@@ -2,6 +2,14 @@
 
 All notable changes to Dynamic Lighting are documented in this file.
 
+## [v2.1.0-beta01] - 2026-12-29
+
+### Added
+- **Dynamic Areas smart light group compatibility:** Recognized synthetic `dynamic_areas` smart light groups during target resolution (skipping them in area/floor/label scans, expanding them cleanly when targeted explicitly or via `dynamic_lighting.*` services, and passing outer `light.turn_on`/`light.toggle` calls through intact so Dynamic Areas applies active-only filtering before inner zero-flash interception).
+
+### Fixed
+- **Hardware group member service resolution:** Fixed tuple unpacking in `services.py` when resolving the owning profile for an individual member bulb of a managed hardware multicast group.
+
 ## [v2.0.2] - 2026-12-28
 
 ### Changed

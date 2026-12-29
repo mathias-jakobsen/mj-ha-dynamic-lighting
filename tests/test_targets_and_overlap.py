@@ -326,6 +326,77 @@ class TestTargetsAndOverlap(unittest.IsolatedAsyncioTestCase):
         await bedroom_mgr.async_shutdown()
         await house_mgr.async_shutdown()
 
+    def test_dynamic_areas_group_skipped_in_area_scan_and_expanded_when_explicit(
+        self,
+    ) -> None:
+        self.hass.entity_registry.add(
+            StubEntityEntry(
+                entity_id="light.living_room_lights",
+                area_id="living_room",
+                labels={"adaptive"},
+                platform="dynamic_areas",
+            )
+        )
+        self.hass.entity_registry.add(
+            StubEntityEntry(
+                entity_id="light.empty_area_lights",
+                area_id="living_room",
+                labels={"adaptive"},
+                platform="dynamic_areas",
+            )
+        )
+        self.hass.states.async_set(
+            "light.living_room_lights",
+            "off",
+            {
+                "entity_id": ["light.table_down", "light.table_lamp"],
+                "is_dynamic_areas_group": True,
+                "group_scope": "area",
+                "group_role": "all",
+            },
+            fire_event=False,
+        )
+        self.hass.states.async_set(
+            "light.empty_area_lights",
+            "off",
+            {
+                "entity_id": [],
+                "is_dynamic_areas_group": True,
+                "group_scope": "area",
+                "group_role": "all",
+            },
+            fire_event=False,
+        )
+
+        # Area scan skips Dynamic Areas synthetic groups completely
+        by_area = resolve_profile_targets(
+            self.hass,
+            target={"area_id": ["living_room"]},
+            exclude_target={},
+            exclude_hidden=True,
+            split_target={},
+            no_transition_target={},
+            sleep_exclude_target={},
+        )
+        self.assertNotIn("light.living_room_lights", by_area.managed_lights)
+        self.assertNotIn("light.empty_area_lights", by_area.managed_lights)
+        self.assertIn("light.table_down", by_area.managed_lights)
+        self.assertIn("light.table_lamp", by_area.managed_lights)
+
+        # Explicit targeting expands populated Dynamic Areas group and drops empty ones
+        by_explicit = resolve_profile_targets(
+            self.hass,
+            target={"entity_id": ["light.living_room_lights", "light.empty_area_lights"]},
+            exclude_target={},
+            exclude_hidden=True,
+            split_target={},
+            no_transition_target={},
+            sleep_exclude_target={},
+        )
+        self.assertEqual(
+            set(by_explicit.managed_lights), {"light.table_down", "light.table_lamp"}
+        )
+
 
 if __name__ == "__main__":
     unittest.main()

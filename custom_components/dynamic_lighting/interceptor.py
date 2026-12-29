@@ -374,7 +374,9 @@ class DynamicLightingHub:
                     for eid in (extracted.referenced | extracted.indirectly_referenced)
                     if eid.startswith("light.")
                 )
-                lights, _ = expand_software_light_groups(self.hass, combined)
+                lights, _ = expand_software_light_groups(
+                    self.hass, combined, expand_dynamic_areas=False
+                )
             except Exception:  # noqa: BLE001
                 return []
 

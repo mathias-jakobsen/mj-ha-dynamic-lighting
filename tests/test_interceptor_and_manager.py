@@ -757,6 +757,80 @@ class TestInterceptorAndManager(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(len(self.recorded_light_calls), 1)
         self.assertEqual(self.recorded_light_calls[0][1]["params"], {})
 
+    async def test_dynamic_areas_group_passthrough_and_services_member_resolution(
+        self,
+    ) -> None:
+        """Dynamic Areas groups pass through outer turn_on intact and expand cleanly in services."""
+        self.hass.entity_registry.add(
+            StubEntityEntry(
+                entity_id="light.house_lights",
+                platform="dynamic_areas",
+            )
+        )
+        self.hass.states.async_set(
+            "light.house_lights",
+            "on",
+            {
+                "entity_id": ["light.dining_up", "light.matter_lamp"],
+                "is_dynamic_areas_group": True,
+                "group_scope": "house",
+                "group_role": "all",
+            },
+            fire_event=False,
+        )
+
+        # Outer turn_on on Dynamic Areas group must NOT be expanded by interceptor
+        # (so Dynamic Areas can apply active-only filtering before issuing inner turn_on calls)
+        self.recorded_light_calls.clear()
+        await self.hass.services.async_call(
+            "light",
+            "turn_on",
+            {"entity_id": "light.house_lights", "brightness_pct": 50},
+            blocking=True,
+        )
+        self.assertEqual(len(self.recorded_light_calls), 1)
+        self.assertEqual(self.recorded_light_calls[0][1]["entity_id"], "light.house_lights")
+        self.assertEqual(self.recorded_light_calls[0][1]["brightness_pct"], 50)
+        self.assertEqual(self.manager.get_overrides_map(), {})
+
+        # Calling dynamic_lighting.set_manual_control on a Dynamic Areas group expands to concrete members
+        await self.hass.services.async_call(
+            DOMAIN,
+            SERVICE_SET_MANUAL_CONTROL,
+            {"entity_id": "light.house_lights", "brightness": True},
+            blocking=True,
+        )
+        overrides = self.manager.get_overrides_map()
+        self.assertTrue(overrides["light.dining_up"]["brightness"])
+        self.assertTrue(overrides["light.matter_lamp"]["brightness"])
+
+        # Hardware group child resolution in services.py (regression for get_member_parent tuple)
+        self.hass.entity_registry.add(
+            StubEntityEntry(
+                entity_id="light.hw_spots", labels={"adaptive"}, platform="zha"
+            )
+        )
+        self.hass.entity_registry.add(
+            StubEntityEntry(
+                entity_id="light.hw_spot_1", labels={"adaptive"}, platform="zha"
+            )
+        )
+        self.hass.states.async_set(
+            "light.hw_spots",
+            "off",
+            {"group_entities": ["light.hw_spot_1"]},
+            fire_event=False,
+        )
+        self.manager.refresh_targets()
+
+        await self.hass.services.async_call(
+            DOMAIN,
+            SERVICE_SET_MANUAL_CONTROL,
+            {"entity_id": "light.hw_spot_1", "color": True},
+            blocking=True,
+        )
+        self.assertTrue(self.manager.get_overrides_map()["light.hw_spot_1"]["color"])
+
 
 if __name__ == "__main__":
     unittest.main()
