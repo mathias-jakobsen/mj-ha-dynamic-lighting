@@ -2,6 +2,18 @@
 
 All notable changes to Dynamic Lighting are documented in this file.
 
+## [v2.1.0] - 2026-12-29
+
+### Added
+- **Dynamic Areas smart light group compatibility:** Recognized synthetic Dynamic Areas smart light groups during target resolution so they are skipped in area/floor/label scans, expanded cleanly when targeted explicitly or via `dynamic_lighting.*` actions, and passed through intact on outer `light.turn_on`/`light.toggle` calls so Dynamic Areas applies active-only filtering before inner zero-flash interception.
+
+### Improved
+- **Home Assistant Marketplace categories and documentation:** Added official Home Assistant integration categories (`lighting`, `helpers`) to `manifest.json` and standardized GitHub and service action documentation.
+
+### Fixed
+- **Hardware group member service resolution:** Fixed profile resolution when calling actions against an individual member bulb of a managed hardware multicast group.
+- **Hassfest translation compliance:** Removed single quotes around placeholders in translated exception messages across English and Danish translations.
+
 ## [v2.1.0-beta01] - 2026-12-29
 
 ### Added
