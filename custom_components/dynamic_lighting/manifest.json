@@ -1,6 +1,10 @@
 {
   "domain": "dynamic_lighting",
   "name": "Dynamic Lighting",
+  "categories": [
+    "lighting",
+    "helpers"
+  ],
   "codeowners": [
     "@mathias-jakobsen"
   ],

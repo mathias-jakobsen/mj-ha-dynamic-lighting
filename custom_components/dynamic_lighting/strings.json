@@ -355,7 +355,7 @@
       "message": "No Dynamic Lighting profiles are currently loaded."
     },
     "profile_not_found": {
-      "message": "Dynamic Lighting profile '{config_entry_id}' was not found."
+      "message": "Dynamic Lighting profile {config_entry_id} was not found."
     },
     "no_managed_lights": {
       "message": "None of the specified light entities are managed by Dynamic Lighting: {entities}."
