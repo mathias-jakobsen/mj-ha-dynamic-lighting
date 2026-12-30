@@ -93,19 +93,30 @@ class StubService:
 
 
 @dataclass
+class StubConfigSubentry:
+    """Minimal Home Assistant ConfigSubentry stub."""
+
+    subentry_id: str
+    subentry_type: str
+    title: str
+    data: dict[str, Any] = field(default_factory=dict)
+
+
+@dataclass
 class StubConfigEntry:
-    """Minimal ConfigEntry stub with live options persistence."""
+    """Minimal ConfigEntry stub with live options and subentry persistence."""
 
     entry_id: str
     title: str = "Dynamic lighting"
     data: dict[str, Any] = field(default_factory=dict)
     options: dict[str, Any] = field(default_factory=dict)
+    subentries: dict[str, StubConfigSubentry] = field(default_factory=dict)
     unique_id: str | None = None
     runtime_data: Any = None
 
 
 class StubConfigEntries:
-    """Minimal ConfigEntries manager supporting async_update_entry."""
+    """Minimal ConfigEntries manager supporting async_update_entry and subentries."""
 
     def async_update_entry(
         self,
@@ -121,6 +132,23 @@ class StubConfigEntries:
             entry.options = dict(options)
         if title is not None:
             entry.title = title
+        return True
+
+    def async_update_subentry(
+        self,
+        entry: StubConfigEntry,
+        subentry: StubConfigSubentry,
+        *,
+        data: dict[str, Any] | None = None,
+        title: str | None = None,
+    ) -> bool:
+        if data is not None:
+            subentry.data = dict(data)
+        if title is not None:
+            subentry.title = title
+        return True
+
+    async def async_reload(self, entry_id: str) -> bool:
         return True
 
 
@@ -281,6 +309,7 @@ class StubDeviceEntry:
     area_id: str | None = None
     labels: set[str] = field(default_factory=set)
     model: str | None = None
+    identifiers: set[tuple[str, str]] = field(default_factory=set)
 
 
 @dataclass
@@ -311,6 +340,31 @@ class StubDeviceRegistry:
 
     def async_get(self, device_id: str) -> StubDeviceEntry | None:
         return self.devices.get(device_id)
+
+    def async_get_or_create(
+        self,
+        *,
+        config_entry_id: str,
+        identifiers: set[tuple[str, str]] | None = None,
+        name: str | None = None,
+        manufacturer: str | None = None,
+        model: str | None = None,
+        entry_type: Any = None,
+        via_device_id: str | None = None,
+        **_kwargs: Any,
+    ) -> StubDeviceEntry:
+        ident_set = set(identifiers or ())
+        for existing in self.devices.values():
+            if existing.identifiers & ident_set:
+                return existing
+        new_id = f"device_{len(self.devices) + 1}"
+        entry = StubDeviceEntry(
+            id=new_id,
+            model=model,
+            identifiers=ident_set,
+        )
+        self.devices[new_id] = entry
+        return entry
 
 
 class StubAreaRegistry:
@@ -418,6 +472,7 @@ def install_ha_stubs() -> None:
     const_mod.STATE_ON = "on"  # type: ignore[attr-defined]
     const_mod.STATE_OFF = "off"  # type: ignore[attr-defined]
     const_mod.ATTR_ENTITY_ID = "entity_id"  # type: ignore[attr-defined]
+    const_mod.EVENT_CALL_SERVICE = "call_service"  # type: ignore[attr-defined]
     const_mod.EVENT_STATE_CHANGED = "state_changed"  # type: ignore[attr-defined]
     const_mod.EVENT_HOMEASSISTANT_STARTED = "homeassistant_started"  # type: ignore[attr-defined]
     const_mod.EVENT_HOMEASSISTANT_STOP = "homeassistant_stop"  # type: ignore[attr-defined]
@@ -464,10 +519,55 @@ def install_ha_stubs() -> None:
     class OptionsFlow:
         pass
 
+    class ConfigSubentryFlow:
+        _parent_entry: StubConfigEntry
+        _reconfigure_subentry: StubConfigSubentry
+
+        def _get_entry(self) -> StubConfigEntry:
+            return self._parent_entry
+
+        def _get_reconfigure_subentry(self) -> StubConfigSubentry:
+            return self._reconfigure_subentry
+
+        def async_show_form(
+            self,
+            *,
+            step_id: str,
+            data_schema: Any = None,
+            errors: dict[str, str] | None = None,
+        ) -> dict[str, Any]:
+            return {
+                "type": "form",
+                "step_id": step_id,
+                "data_schema": data_schema,
+                "errors": errors or {},
+            }
+
+        def async_create_entry(
+            self, *, title: str, data: dict[str, Any]
+        ) -> dict[str, Any]:
+            return {"type": "create_entry", "title": title, "data": data}
+
+        def async_update_and_abort(
+            self,
+            entry: StubConfigEntry,
+            subentry: StubConfigSubentry,
+            *,
+            title: str | None = None,
+            data: dict[str, Any] | None = None,
+        ) -> dict[str, Any]:
+            if title is not None:
+                subentry.title = title
+            if data is not None:
+                subentry.data = dict(data)
+            return {"type": "abort", "reason": "reconfigure_successful"}
+
     ce_mod.ConfigEntry = ConfigEntry  # type: ignore[attr-defined]
     ce_mod.ConfigFlow = ConfigFlow  # type: ignore[attr-defined]
     ce_mod.OptionsFlow = OptionsFlow  # type: ignore[attr-defined]
+    ce_mod.ConfigSubentryFlow = ConfigSubentryFlow  # type: ignore[attr-defined]
     ce_mod.ConfigFlowResult = dict  # type: ignore[attr-defined]
+    ce_mod.SubentryFlowResult = dict  # type: ignore[attr-defined]
     sys.modules["homeassistant.config_entries"] = ce_mod
 
     # homeassistant.helpers
@@ -478,6 +578,7 @@ def install_ha_stubs() -> None:
     cv_mod.config_entry_only_config_schema = lambda domain: (lambda cfg: cfg)  # type: ignore[attr-defined]
     cv_mod.string = str  # type: ignore[attr-defined]
     cv_mod.boolean = bool  # type: ignore[attr-defined]
+    cv_mod.entity_id = str  # type: ignore[attr-defined]
     cv_mod.entity_ids = lambda v: [v] if isinstance(v, str) else list(v)  # type: ignore[attr-defined]
     sys.modules["homeassistant.helpers.config_validation"] = cv_mod
     helpers_mod.config_validation = cv_mod  # type: ignore[attr-defined]

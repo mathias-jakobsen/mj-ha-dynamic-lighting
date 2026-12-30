@@ -53,5 +53,23 @@ async def async_get_config_entry_diagnostics(
         },
         "manual_overrides": manager.get_overrides_map(),
         "active_transitions": manager.get_active_transitions_map(),
+        "dynamic_scenes": {
+            "scene_owned_lights": sorted(hub.get_scene_owned_lights()),
+            "subentries": {
+                subentry_id: {
+                    "name": controller.name,
+                    "enabled": controller.enabled,
+                    "is_active": controller.is_active,
+                    "animation_mode": controller.config.animation_mode,
+                    "direction": controller.config.direction,
+                    "active_scenes": controller.active_scenes,
+                    "active_lights": controller.active_lights,
+                    "step_index": controller.max_step_index,
+                }
+                for subentry_id, controller in sorted(
+                    manager.scene_controllers.items()
+                )
+            },
+        },
     }
     return async_redact_data(payload, TO_REDACT)

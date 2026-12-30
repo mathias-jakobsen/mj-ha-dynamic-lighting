@@ -17,12 +17,19 @@ from .const import (
     CONF_MAX_KELVIN,
     CONF_MIN_BRIGHTNESS_PCT,
     CONF_MIN_KELVIN,
+    CONF_SCENE_BRIGHTNESS_VARIATION,
+    CONF_SCENE_HUE_VARIATION,
+    CONF_SCENE_KELVIN_VARIATION,
+    CONF_SCENE_SATURATION_VARIATION,
+    CONF_SCENE_STEP_INTERVAL_SECONDS,
+    CONF_SCENE_TRANSITION_SECONDS,
     CONF_SLEEP_BRIGHTNESS_PCT,
     CONF_SLEEP_KELVIN,
     CONF_TURN_ON_TRANSITION_SECONDS,
     DOMAIN,
 )
-from .entity import DynamicLightingEntity
+from .dynamic_scenes import DynamicSceneController
+from .entity import DynamicLightingEntity, DynamicSceneEntity
 from .manager import DynamicLightingManager
 
 PARALLEL_UPDATES = 0
@@ -132,16 +139,89 @@ NUMBER_SPECS: tuple[_NumberSpec, ...] = (
 )
 
 
+SCENE_NUMBER_SPECS: tuple[_NumberSpec, ...] = (
+    _NumberSpec(
+        key="step_interval_seconds",
+        option_key=CONF_SCENE_STEP_INTERVAL_SECONDS,
+        config_attr="step_interval_seconds",
+        icon="mdi:timer-refresh-outline",
+        min_value=1.0,
+        max_value=300.0,
+        step=1.0,
+        unit=UnitOfTime.SECONDS,
+        is_int=False,
+        apply_on_change=False,
+    ),
+    _NumberSpec(
+        key="transition_seconds",
+        option_key=CONF_SCENE_TRANSITION_SECONDS,
+        config_attr="transition_seconds",
+        icon="mdi:timer-sand",
+        min_value=0.0,
+        max_value=60.0,
+        step=0.5,
+        unit=UnitOfTime.SECONDS,
+        is_int=False,
+        apply_on_change=False,
+    ),
+    _NumberSpec(
+        key="brightness_variation",
+        option_key=CONF_SCENE_BRIGHTNESS_VARIATION,
+        config_attr="brightness_variation",
+        icon="mdi:brightness-6",
+        min_value=0,
+        max_value=50,
+        step=1,
+        unit=PERCENTAGE,
+    ),
+    _NumberSpec(
+        key="hue_variation",
+        option_key=CONF_SCENE_HUE_VARIATION,
+        config_attr="hue_variation",
+        icon="mdi:palette",
+        min_value=0,
+        max_value=180,
+        step=1,
+        unit="°",
+    ),
+    _NumberSpec(
+        key="saturation_variation",
+        option_key=CONF_SCENE_SATURATION_VARIATION,
+        config_attr="saturation_variation",
+        icon="mdi:invert-colors",
+        min_value=0,
+        max_value=50,
+        step=1,
+        unit=PERCENTAGE,
+    ),
+    _NumberSpec(
+        key="kelvin_variation",
+        option_key=CONF_SCENE_KELVIN_VARIATION,
+        config_attr="kelvin_variation",
+        icon="mdi:thermometer",
+        min_value=0,
+        max_value=1500,
+        step=25,
+        unit="K",
+    ),
+)
+
+
 async def async_setup_entry(
     hass: HomeAssistant,
     entry: DynamicLightingConfigEntry,
     async_add_entities: AddEntitiesCallback,
 ) -> None:
-    """Set up Dynamic Lighting configuration number entities."""
+    """Set up Dynamic Lighting and Dynamic Scene configuration number entities."""
     manager = entry.runtime_data
     async_add_entities(
         [DynamicLightingConfigNumber(manager, spec) for spec in NUMBER_SPECS]
     )
+    for subentry_id, controller in manager.scene_controllers.items():
+        async_add_entities(
+            [DynamicSceneConfigNumber(controller, spec) for spec in SCENE_NUMBER_SPECS],
+            config_subentry_id=subentry_id,
+        )
 
 
 class DynamicLightingConfigNumber(DynamicLightingEntity, NumberEntity):
@@ -202,3 +282,34 @@ class DynamicLightingConfigNumber(DynamicLightingEntity, NumberEntity):
             coerced,
             apply_now=self._spec.apply_on_change,
         )
+
+
+class DynamicSceneConfigNumber(DynamicSceneEntity, NumberEntity):
+    """Live-editable Dynamic Scene timing and variation number entity."""
+
+    _attr_entity_category = EntityCategory.CONFIG
+    _attr_mode = NumberMode.SLIDER
+
+    def __init__(
+        self, controller: DynamicSceneController, spec: _NumberSpec
+    ) -> None:
+        """Initialize the Dynamic Scene number entity."""
+        super().__init__(controller, spec.key)
+        self._spec = spec
+        self._attr_icon = spec.icon
+        self._attr_native_min_value = spec.min_value
+        self._attr_native_max_value = spec.max_value
+        self._attr_native_step = spec.step
+        self._attr_native_unit_of_measurement = spec.unit
+
+    @property
+    def native_value(self) -> float:
+        """Return currently configured numeric value."""
+        return float(getattr(self._controller.config, self._spec.config_attr))
+
+    async def async_set_native_value(self, value: float) -> None:
+        """Persist updated numeric value to ConfigSubentry.data live."""
+        coerced: int | float = (
+            round(value) if self._spec.is_int else round(float(value), 2)
+        )
+        await self._controller.async_update_option(self._spec.option_key, coerced)

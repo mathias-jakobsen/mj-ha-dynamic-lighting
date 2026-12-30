@@ -11,7 +11,9 @@ from homeassistant.config_entries import (
     ConfigEntry,
     ConfigFlow,
     ConfigFlowResult,
+    ConfigSubentryFlow,
     OptionsFlow,
+    SubentryFlowResult,
 )
 from homeassistant.core import HomeAssistant, callback
 from homeassistant.helpers import selector
@@ -41,6 +43,30 @@ from .const import (
     CONF_PAUSE_STATES,
     CONF_PRESENCE_ENTITY,
     CONF_RELOAD_PRESERVE_RGB,
+    CONF_SCENE_ADJUST_BRIGHTNESS,
+    CONF_SCENE_ADJUST_COLOR,
+    CONF_SCENE_ANIMATION_MODE,
+    CONF_SCENE_BRIGHTNESS_TOLERANCE_PCT,
+    CONF_SCENE_BRIGHTNESS_VARIATION,
+    CONF_SCENE_DIRECTION,
+    CONF_SCENE_EXCLUDE_TARGET,
+    CONF_SCENE_HUE_TOLERANCE,
+    CONF_SCENE_HUE_VARIATION,
+    CONF_SCENE_KELVIN_TOLERANCE,
+    CONF_SCENE_KELVIN_VARIATION,
+    CONF_SCENE_LIGHT_STEP_DELAY_MS,
+    CONF_SCENE_MANUAL_OVERRIDE_DETECTION,
+    CONF_SCENE_MANUAL_OVERRIDE_POLICY,
+    CONF_SCENE_MAX_BRIGHTNESS_PCT,
+    CONF_SCENE_MIN_BRIGHTNESS_PCT,
+    CONF_SCENE_SATURATION_TOLERANCE,
+    CONF_SCENE_SATURATION_VARIATION,
+    CONF_SCENE_SETTLE_DELAY_SECONDS,
+    CONF_SCENE_SOFTWARE_TRANSITION_ENABLE,
+    CONF_SCENE_SOFTWARE_TRANSITION_STEPS,
+    CONF_SCENE_STEP_INTERVAL_SECONDS,
+    CONF_SCENE_TARGET,
+    CONF_SCENE_TRANSITION_SECONDS,
     CONF_SLEEP_COLOR_MODE,
     CONF_SLEEP_ENTITY,
     CONF_SLEEP_EXCLUDE_TARGET,
@@ -80,6 +106,29 @@ from .const import (
     DEFAULT_OFF_CLEAR_DELAY_SECONDS,
     DEFAULT_PAUSE_STATES,
     DEFAULT_RELOAD_PRESERVE_RGB,
+    DEFAULT_SCENE_ADJUST_BRIGHTNESS,
+    DEFAULT_SCENE_ADJUST_COLOR,
+    DEFAULT_SCENE_ANIMATION_MODE,
+    DEFAULT_SCENE_BRIGHTNESS_TOLERANCE_PCT,
+    DEFAULT_SCENE_BRIGHTNESS_VARIATION,
+    DEFAULT_SCENE_DIRECTION,
+    DEFAULT_SCENE_HUE_TOLERANCE,
+    DEFAULT_SCENE_HUE_VARIATION,
+    DEFAULT_SCENE_KELVIN_TOLERANCE,
+    DEFAULT_SCENE_KELVIN_VARIATION,
+    DEFAULT_SCENE_LIGHT_STEP_DELAY_MS,
+    DEFAULT_SCENE_MANUAL_OVERRIDE_DETECTION,
+    DEFAULT_SCENE_MANUAL_OVERRIDE_POLICY,
+    DEFAULT_SCENE_MAX_BRIGHTNESS_PCT,
+    DEFAULT_SCENE_MIN_BRIGHTNESS_PCT,
+    DEFAULT_SCENE_NAME,
+    DEFAULT_SCENE_SATURATION_TOLERANCE,
+    DEFAULT_SCENE_SATURATION_VARIATION,
+    DEFAULT_SCENE_SETTLE_DELAY_SECONDS,
+    DEFAULT_SCENE_SOFTWARE_TRANSITION_ENABLE,
+    DEFAULT_SCENE_SOFTWARE_TRANSITION_STEPS,
+    DEFAULT_SCENE_STEP_INTERVAL_SECONDS,
+    DEFAULT_SCENE_TRANSITION_SECONDS,
     DEFAULT_SLEEP_COLOR_MODE,
     DEFAULT_SLEEP_NON_RGB_POLICY,
     DEFAULT_SLEEP_RGB_COLOR,
@@ -96,8 +145,12 @@ from .const import (
     DEFAULT_WINTER_HOLD_ENABLE,
     DOMAIN,
     MANUAL_OVERRIDE_POLICIES,
+    SCENE_DIRECTIONS,
+    SCENE_MODES,
+    SCENE_OVERRIDE_POLICIES,
     SLEEP_COLOR_MODES,
     SLEEP_NON_RGB_POLICIES,
+    SUBENTRY_TYPE_DYNAMIC_SCENE,
     TURN_ON_POLICIES,
     UNAVAILABLE_STATES,
 )
@@ -522,6 +575,14 @@ class DynamicLightingConfigFlow(ConfigFlow, domain=DOMAIN):
         """Return the streamlined menu-driven options flow handler."""
         return DynamicLightingOptionsFlow()
 
+    @classmethod
+    @callback
+    def async_get_supported_subentry_types(
+        cls, config_entry: ConfigEntry
+    ) -> dict[str, type[ConfigSubentryFlow]]:
+        """Return supported subentry flows for Dynamic Lighting."""
+        return {SUBENTRY_TYPE_DYNAMIC_SCENE: DynamicSceneSubentryFlow}
+
 
 class DynamicLightingOptionsFlow(OptionsFlow):
     """Streamlined menu-driven options flow for structural and advanced settings."""
@@ -928,3 +989,486 @@ class DynamicLightingOptionsFlow(OptionsFlow):
             }
         )
         return self.async_show_form(step_id="gating_pause", data_schema=schema)
+
+
+def _scene_target_selector() -> selector.TargetSelector:
+    """Return a Home Assistant TargetSelector restricted to scene entities."""
+    return selector.TargetSelector(
+        selector.TargetSelectorConfig(
+            entity=selector.EntityFilterSelectorConfig(domain="scene")
+        )
+    )
+
+
+def _build_dynamic_scene_schema(defaults: dict[str, Any]) -> vol.Schema:
+    """Build setup and reconfigure schema for a Dynamic Scene subentry."""
+    return vol.Schema(
+        {
+            vol.Required(
+                CONF_NAME,
+                default=defaults.get(CONF_NAME, DEFAULT_SCENE_NAME),
+            ): selector.TextSelector(),
+            vol.Required(
+                CONF_SCENE_TARGET,
+                default=defaults.get(CONF_SCENE_TARGET, {}),
+            ): _scene_target_selector(),
+            vol.Optional(
+                CONF_SCENE_EXCLUDE_TARGET,
+                default=defaults.get(CONF_SCENE_EXCLUDE_TARGET, {}),
+            ): _light_target_selector(),
+            vol.Required(
+                CONF_SCENE_ANIMATION_MODE,
+                default=defaults.get(
+                    CONF_SCENE_ANIMATION_MODE, DEFAULT_SCENE_ANIMATION_MODE
+                ),
+            ): selector.SelectSelector(
+                selector.SelectSelectorConfig(
+                    options=SCENE_MODES,
+                    mode=selector.SelectSelectorMode.DROPDOWN,
+                    translation_key="scene_animation_mode",
+                )
+            ),
+            vol.Required(
+                CONF_SCENE_DIRECTION,
+                default=defaults.get(CONF_SCENE_DIRECTION, DEFAULT_SCENE_DIRECTION),
+            ): selector.SelectSelector(
+                selector.SelectSelectorConfig(
+                    options=SCENE_DIRECTIONS,
+                    mode=selector.SelectSelectorMode.DROPDOWN,
+                    translation_key="scene_direction",
+                )
+            ),
+            vol.Required(
+                CONF_SCENE_STEP_INTERVAL_SECONDS,
+                default=defaults.get(
+                    CONF_SCENE_STEP_INTERVAL_SECONDS,
+                    DEFAULT_SCENE_STEP_INTERVAL_SECONDS,
+                ),
+            ): selector.NumberSelector(
+                selector.NumberSelectorConfig(
+                    min=1.0,
+                    max=300.0,
+                    step=1.0,
+                    unit_of_measurement="s",
+                    mode=selector.NumberSelectorMode.BOX,
+                )
+            ),
+            vol.Required(
+                CONF_SCENE_TRANSITION_SECONDS,
+                default=defaults.get(
+                    CONF_SCENE_TRANSITION_SECONDS, DEFAULT_SCENE_TRANSITION_SECONDS
+                ),
+            ): selector.NumberSelector(
+                selector.NumberSelectorConfig(
+                    min=0.0,
+                    max=60.0,
+                    step=0.5,
+                    unit_of_measurement="s",
+                    mode=selector.NumberSelectorMode.BOX,
+                )
+            ),
+            vol.Required(
+                CONF_SCENE_SETTLE_DELAY_SECONDS,
+                default=defaults.get(
+                    CONF_SCENE_SETTLE_DELAY_SECONDS, DEFAULT_SCENE_SETTLE_DELAY_SECONDS
+                ),
+            ): selector.NumberSelector(
+                selector.NumberSelectorConfig(
+                    min=0.0,
+                    max=15.0,
+                    step=0.5,
+                    unit_of_measurement="s",
+                    mode=selector.NumberSelectorMode.SLIDER,
+                )
+            ),
+            vol.Required(
+                CONF_SCENE_BRIGHTNESS_VARIATION,
+                default=defaults.get(
+                    CONF_SCENE_BRIGHTNESS_VARIATION, DEFAULT_SCENE_BRIGHTNESS_VARIATION
+                ),
+            ): selector.NumberSelector(
+                selector.NumberSelectorConfig(
+                    min=0,
+                    max=50,
+                    step=1,
+                    unit_of_measurement="%",
+                    mode=selector.NumberSelectorMode.SLIDER,
+                )
+            ),
+            vol.Required(
+                CONF_SCENE_HUE_VARIATION,
+                default=defaults.get(
+                    CONF_SCENE_HUE_VARIATION, DEFAULT_SCENE_HUE_VARIATION
+                ),
+            ): selector.NumberSelector(
+                selector.NumberSelectorConfig(
+                    min=0,
+                    max=180,
+                    step=1,
+                    unit_of_measurement="°",
+                    mode=selector.NumberSelectorMode.SLIDER,
+                )
+            ),
+            vol.Required(
+                CONF_SCENE_SATURATION_VARIATION,
+                default=defaults.get(
+                    CONF_SCENE_SATURATION_VARIATION, DEFAULT_SCENE_SATURATION_VARIATION
+                ),
+            ): selector.NumberSelector(
+                selector.NumberSelectorConfig(
+                    min=0,
+                    max=50,
+                    step=1,
+                    unit_of_measurement="%",
+                    mode=selector.NumberSelectorMode.SLIDER,
+                )
+            ),
+            vol.Required(
+                CONF_SCENE_KELVIN_VARIATION,
+                default=defaults.get(
+                    CONF_SCENE_KELVIN_VARIATION, DEFAULT_SCENE_KELVIN_VARIATION
+                ),
+            ): selector.NumberSelector(
+                selector.NumberSelectorConfig(
+                    min=0,
+                    max=1500,
+                    step=25,
+                    unit_of_measurement="K",
+                    mode=selector.NumberSelectorMode.SLIDER,
+                )
+            ),
+            vol.Required(
+                CONF_SCENE_MIN_BRIGHTNESS_PCT,
+                default=defaults.get(
+                    CONF_SCENE_MIN_BRIGHTNESS_PCT, DEFAULT_SCENE_MIN_BRIGHTNESS_PCT
+                ),
+            ): selector.NumberSelector(
+                selector.NumberSelectorConfig(
+                    min=1,
+                    max=100,
+                    step=1,
+                    unit_of_measurement="%",
+                    mode=selector.NumberSelectorMode.SLIDER,
+                )
+            ),
+            vol.Required(
+                CONF_SCENE_MAX_BRIGHTNESS_PCT,
+                default=defaults.get(
+                    CONF_SCENE_MAX_BRIGHTNESS_PCT, DEFAULT_SCENE_MAX_BRIGHTNESS_PCT
+                ),
+            ): selector.NumberSelector(
+                selector.NumberSelectorConfig(
+                    min=1,
+                    max=100,
+                    step=1,
+                    unit_of_measurement="%",
+                    mode=selector.NumberSelectorMode.SLIDER,
+                )
+            ),
+            vol.Required(
+                CONF_SCENE_ADJUST_BRIGHTNESS,
+                default=defaults.get(
+                    CONF_SCENE_ADJUST_BRIGHTNESS, DEFAULT_SCENE_ADJUST_BRIGHTNESS
+                ),
+            ): selector.BooleanSelector(),
+            vol.Required(
+                CONF_SCENE_ADJUST_COLOR,
+                default=defaults.get(
+                    CONF_SCENE_ADJUST_COLOR, DEFAULT_SCENE_ADJUST_COLOR
+                ),
+            ): selector.BooleanSelector(),
+            vol.Required(
+                CONF_SCENE_SOFTWARE_TRANSITION_ENABLE,
+                default=defaults.get(
+                    CONF_SCENE_SOFTWARE_TRANSITION_ENABLE,
+                    DEFAULT_SCENE_SOFTWARE_TRANSITION_ENABLE,
+                ),
+            ): selector.BooleanSelector(),
+            vol.Required(
+                CONF_SCENE_SOFTWARE_TRANSITION_STEPS,
+                default=defaults.get(
+                    CONF_SCENE_SOFTWARE_TRANSITION_STEPS,
+                    DEFAULT_SCENE_SOFTWARE_TRANSITION_STEPS,
+                ),
+            ): selector.NumberSelector(
+                selector.NumberSelectorConfig(
+                    min=1,
+                    max=12,
+                    step=1,
+                    mode=selector.NumberSelectorMode.SLIDER,
+                )
+            ),
+            vol.Required(
+                CONF_SCENE_MANUAL_OVERRIDE_DETECTION,
+                default=defaults.get(
+                    CONF_SCENE_MANUAL_OVERRIDE_DETECTION,
+                    DEFAULT_SCENE_MANUAL_OVERRIDE_DETECTION,
+                ),
+            ): selector.BooleanSelector(),
+            vol.Required(
+                CONF_SCENE_MANUAL_OVERRIDE_POLICY,
+                default=defaults.get(
+                    CONF_SCENE_MANUAL_OVERRIDE_POLICY,
+                    DEFAULT_SCENE_MANUAL_OVERRIDE_POLICY,
+                ),
+            ): selector.SelectSelector(
+                selector.SelectSelectorConfig(
+                    options=SCENE_OVERRIDE_POLICIES,
+                    mode=selector.SelectSelectorMode.DROPDOWN,
+                    translation_key="scene_manual_override_policy",
+                )
+            ),
+            vol.Required(
+                CONF_SCENE_BRIGHTNESS_TOLERANCE_PCT,
+                default=defaults.get(
+                    CONF_SCENE_BRIGHTNESS_TOLERANCE_PCT,
+                    DEFAULT_SCENE_BRIGHTNESS_TOLERANCE_PCT,
+                ),
+            ): selector.NumberSelector(
+                selector.NumberSelectorConfig(
+                    min=1,
+                    max=50,
+                    step=1,
+                    unit_of_measurement="%",
+                    mode=selector.NumberSelectorMode.SLIDER,
+                )
+            ),
+            vol.Required(
+                CONF_SCENE_HUE_TOLERANCE,
+                default=defaults.get(
+                    CONF_SCENE_HUE_TOLERANCE, DEFAULT_SCENE_HUE_TOLERANCE
+                ),
+            ): selector.NumberSelector(
+                selector.NumberSelectorConfig(
+                    min=5,
+                    max=90,
+                    step=1,
+                    unit_of_measurement="°",
+                    mode=selector.NumberSelectorMode.SLIDER,
+                )
+            ),
+            vol.Required(
+                CONF_SCENE_SATURATION_TOLERANCE,
+                default=defaults.get(
+                    CONF_SCENE_SATURATION_TOLERANCE, DEFAULT_SCENE_SATURATION_TOLERANCE
+                ),
+            ): selector.NumberSelector(
+                selector.NumberSelectorConfig(
+                    min=5,
+                    max=50,
+                    step=1,
+                    unit_of_measurement="%",
+                    mode=selector.NumberSelectorMode.SLIDER,
+                )
+            ),
+            vol.Required(
+                CONF_SCENE_KELVIN_TOLERANCE,
+                default=defaults.get(
+                    CONF_SCENE_KELVIN_TOLERANCE, DEFAULT_SCENE_KELVIN_TOLERANCE
+                ),
+            ): selector.NumberSelector(
+                selector.NumberSelectorConfig(
+                    min=50,
+                    max=1000,
+                    step=25,
+                    unit_of_measurement="K",
+                    mode=selector.NumberSelectorMode.SLIDER,
+                )
+            ),
+            vol.Required(
+                CONF_SCENE_LIGHT_STEP_DELAY_MS,
+                default=defaults.get(
+                    CONF_SCENE_LIGHT_STEP_DELAY_MS, DEFAULT_SCENE_LIGHT_STEP_DELAY_MS
+                ),
+            ): selector.NumberSelector(
+                selector.NumberSelectorConfig(
+                    min=0,
+                    max=500,
+                    step=25,
+                    unit_of_measurement="ms",
+                    mode=selector.NumberSelectorMode.SLIDER,
+                )
+            ),
+        }
+    )
+
+
+def _normalize_dynamic_scene_input(user_input: dict[str, Any]) -> dict[str, Any]:
+    """Normalize validated Dynamic Scene subentry form input into storage dict."""
+    return {
+        CONF_NAME: str(user_input.get(CONF_NAME, DEFAULT_SCENE_NAME)).strip(),
+        CONF_SCENE_TARGET: dict(user_input.get(CONF_SCENE_TARGET) or {}),
+        CONF_SCENE_EXCLUDE_TARGET: dict(user_input.get(CONF_SCENE_EXCLUDE_TARGET) or {}),
+        CONF_SCENE_ANIMATION_MODE: str(
+            user_input.get(CONF_SCENE_ANIMATION_MODE, DEFAULT_SCENE_ANIMATION_MODE)
+        ),
+        CONF_SCENE_DIRECTION: str(
+            user_input.get(CONF_SCENE_DIRECTION, DEFAULT_SCENE_DIRECTION)
+        ),
+        CONF_SCENE_STEP_INTERVAL_SECONDS: float(
+            user_input.get(
+                CONF_SCENE_STEP_INTERVAL_SECONDS, DEFAULT_SCENE_STEP_INTERVAL_SECONDS
+            )
+        ),
+        CONF_SCENE_TRANSITION_SECONDS: float(
+            user_input.get(
+                CONF_SCENE_TRANSITION_SECONDS, DEFAULT_SCENE_TRANSITION_SECONDS
+            )
+        ),
+        CONF_SCENE_SETTLE_DELAY_SECONDS: float(
+            user_input.get(
+                CONF_SCENE_SETTLE_DELAY_SECONDS, DEFAULT_SCENE_SETTLE_DELAY_SECONDS
+            )
+        ),
+        CONF_SCENE_BRIGHTNESS_VARIATION: int(
+            user_input.get(
+                CONF_SCENE_BRIGHTNESS_VARIATION, DEFAULT_SCENE_BRIGHTNESS_VARIATION
+            )
+        ),
+        CONF_SCENE_HUE_VARIATION: int(
+            user_input.get(CONF_SCENE_HUE_VARIATION, DEFAULT_SCENE_HUE_VARIATION)
+        ),
+        CONF_SCENE_SATURATION_VARIATION: int(
+            user_input.get(
+                CONF_SCENE_SATURATION_VARIATION, DEFAULT_SCENE_SATURATION_VARIATION
+            )
+        ),
+        CONF_SCENE_KELVIN_VARIATION: int(
+            user_input.get(CONF_SCENE_KELVIN_VARIATION, DEFAULT_SCENE_KELVIN_VARIATION)
+        ),
+        CONF_SCENE_MIN_BRIGHTNESS_PCT: int(
+            user_input.get(
+                CONF_SCENE_MIN_BRIGHTNESS_PCT, DEFAULT_SCENE_MIN_BRIGHTNESS_PCT
+            )
+        ),
+        CONF_SCENE_MAX_BRIGHTNESS_PCT: int(
+            user_input.get(
+                CONF_SCENE_MAX_BRIGHTNESS_PCT, DEFAULT_SCENE_MAX_BRIGHTNESS_PCT
+            )
+        ),
+        CONF_SCENE_ADJUST_BRIGHTNESS: bool(
+            user_input.get(
+                CONF_SCENE_ADJUST_BRIGHTNESS, DEFAULT_SCENE_ADJUST_BRIGHTNESS
+            )
+        ),
+        CONF_SCENE_ADJUST_COLOR: bool(
+            user_input.get(CONF_SCENE_ADJUST_COLOR, DEFAULT_SCENE_ADJUST_COLOR)
+        ),
+        CONF_SCENE_SOFTWARE_TRANSITION_ENABLE: bool(
+            user_input.get(
+                CONF_SCENE_SOFTWARE_TRANSITION_ENABLE,
+                DEFAULT_SCENE_SOFTWARE_TRANSITION_ENABLE,
+            )
+        ),
+        CONF_SCENE_SOFTWARE_TRANSITION_STEPS: int(
+            user_input.get(
+                CONF_SCENE_SOFTWARE_TRANSITION_STEPS,
+                DEFAULT_SCENE_SOFTWARE_TRANSITION_STEPS,
+            )
+        ),
+        CONF_SCENE_MANUAL_OVERRIDE_DETECTION: bool(
+            user_input.get(
+                CONF_SCENE_MANUAL_OVERRIDE_DETECTION,
+                DEFAULT_SCENE_MANUAL_OVERRIDE_DETECTION,
+            )
+        ),
+        CONF_SCENE_MANUAL_OVERRIDE_POLICY: str(
+            user_input.get(
+                CONF_SCENE_MANUAL_OVERRIDE_POLICY,
+                DEFAULT_SCENE_MANUAL_OVERRIDE_POLICY,
+            )
+        ),
+        CONF_SCENE_BRIGHTNESS_TOLERANCE_PCT: int(
+            user_input.get(
+                CONF_SCENE_BRIGHTNESS_TOLERANCE_PCT,
+                DEFAULT_SCENE_BRIGHTNESS_TOLERANCE_PCT,
+            )
+        ),
+        CONF_SCENE_HUE_TOLERANCE: int(
+            user_input.get(CONF_SCENE_HUE_TOLERANCE, DEFAULT_SCENE_HUE_TOLERANCE)
+        ),
+        CONF_SCENE_SATURATION_TOLERANCE: int(
+            user_input.get(
+                CONF_SCENE_SATURATION_TOLERANCE, DEFAULT_SCENE_SATURATION_TOLERANCE
+            )
+        ),
+        CONF_SCENE_KELVIN_TOLERANCE: int(
+            user_input.get(CONF_SCENE_KELVIN_TOLERANCE, DEFAULT_SCENE_KELVIN_TOLERANCE)
+        ),
+        CONF_SCENE_LIGHT_STEP_DELAY_MS: int(
+            user_input.get(
+                CONF_SCENE_LIGHT_STEP_DELAY_MS, DEFAULT_SCENE_LIGHT_STEP_DELAY_MS
+            )
+        ),
+    }
+
+
+def _validate_dynamic_scene_input(user_input: dict[str, Any]) -> dict[str, str]:
+    """Validate Dynamic Scene subentry form fields."""
+    errors: dict[str, str] = {}
+    if not str(user_input.get(CONF_NAME, "")).strip():
+        errors[CONF_NAME] = "name_required"
+    raw_target = user_input.get(CONF_SCENE_TARGET)
+    has_any_target = isinstance(raw_target, dict) and any(
+        bool(raw_target.get(key))
+        for key in ("entity_id", "device_id", "area_id", "floor_id", "label_id")
+    )
+    if not has_any_target:
+        errors[CONF_SCENE_TARGET] = "scene_target_required"
+    if int(
+        user_input.get(CONF_SCENE_MIN_BRIGHTNESS_PCT, DEFAULT_SCENE_MIN_BRIGHTNESS_PCT)
+    ) > int(
+        user_input.get(CONF_SCENE_MAX_BRIGHTNESS_PCT, DEFAULT_SCENE_MAX_BRIGHTNESS_PCT)
+    ):
+        errors[CONF_SCENE_MIN_BRIGHTNESS_PCT] = "brightness_range_invalid"
+    return errors
+
+
+class DynamicSceneSubentryFlow(ConfigSubentryFlow):
+    """Add or reconfigure a Dynamic Scene animation subentry under a profile."""
+
+    async def async_step_user(
+        self, user_input: dict[str, Any] | None = None
+    ) -> SubentryFlowResult:
+        """Create a new Dynamic Scene subentry."""
+        errors: dict[str, str] = {}
+        if user_input is not None:
+            errors = _validate_dynamic_scene_input(user_input)
+            if not errors:
+                normalized = _normalize_dynamic_scene_input(user_input)
+                return self.async_create_entry(
+                    title=normalized[CONF_NAME],
+                    data=normalized,
+                )
+
+        return self.async_show_form(
+            step_id="user",
+            data_schema=_build_dynamic_scene_schema(user_input or {}),
+            errors=errors,
+        )
+
+    async def async_step_reconfigure(
+        self, user_input: dict[str, Any] | None = None
+    ) -> SubentryFlowResult:
+        """Reconfigure an existing Dynamic Scene subentry."""
+        entry = self._get_entry()
+        subentry = self._get_reconfigure_subentry()
+        current = {CONF_NAME: subentry.title, **(subentry.data or {})}
+        errors: dict[str, str] = {}
+
+        if user_input is not None:
+            errors = _validate_dynamic_scene_input(user_input)
+            if not errors:
+                normalized = _normalize_dynamic_scene_input(user_input)
+                return self.async_update_and_abort(
+                    entry,
+                    subentry,
+                    title=normalized[CONF_NAME],
+                    data=normalized,
+                )
+
+        return self.async_show_form(
+            step_id="reconfigure",
+            data_schema=_build_dynamic_scene_schema(user_input or current),
+            errors=errors,
+        )

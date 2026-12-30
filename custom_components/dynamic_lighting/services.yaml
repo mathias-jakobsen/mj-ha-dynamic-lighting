@@ -74,3 +74,47 @@ set_manual_control:
       required: false
       selector:
         boolean: {}
+
+start_scene:
+  fields:
+    scene_entity_id:
+      required: true
+      selector:
+        entity:
+          domain: scene
+    config_entry_id:
+      required: false
+      selector:
+        config_entry:
+          integration: dynamic_lighting
+    subentry_id:
+      required: false
+      selector:
+        text: {}
+    skip_settle:
+      required: false
+      default: false
+      selector:
+        boolean: {}
+
+stop_scene:
+  fields:
+    scene_entity_id:
+      required: false
+      selector:
+        entity:
+          domain: scene
+    config_entry_id:
+      required: false
+      selector:
+        config_entry:
+          integration: dynamic_lighting
+    subentry_id:
+      required: false
+      selector:
+        text: {}
+    apply_circadian:
+      required: false
+      default: false
+      selector:
+        boolean: {}

@@ -12,7 +12,8 @@ from homeassistant.helpers.restore_state import RestoreEntity
 
 from . import DynamicLightingConfigEntry
 from .const import UNAVAILABLE_STATES
-from .entity import DynamicLightingEntity
+from .dynamic_scenes import DynamicSceneController
+from .entity import DynamicLightingEntity, DynamicSceneEntity
 from .manager import DynamicLightingManager
 
 PARALLEL_UPDATES = 0
@@ -23,7 +24,7 @@ async def async_setup_entry(
     entry: DynamicLightingConfigEntry,
     async_add_entities: AddEntitiesCallback,
 ) -> None:
-    """Set up Dynamic Lighting switch entities for a profile."""
+    """Set up Dynamic Lighting switch entities for a profile and its Dynamic Scene subentries."""
     manager = entry.runtime_data
     async_add_entities(
         [
@@ -33,6 +34,11 @@ async def async_setup_entry(
             DynamicLightingSleepModeSwitch(manager),
         ]
     )
+    for subentry_id, controller in manager.scene_controllers.items():
+        async_add_entities(
+            [DynamicSceneEnabledSwitch(controller)],
+            config_subentry_id=subentry_id,
+        )
 
 
 class _DynamicLightingSwitchBase(DynamicLightingEntity, RestoreEntity, SwitchEntity):
@@ -169,3 +175,36 @@ class DynamicLightingSleepModeSwitch(_DynamicLightingSwitchBase):
     async def async_turn_off(self, **kwargs: Any) -> None:
         """Deactivate sleep lighting mode."""
         await self._manager.async_set_sleep_mode(False)
+
+
+class DynamicSceneEnabledSwitch(DynamicSceneEntity, RestoreEntity, SwitchEntity):
+    """Master enable switch for a Dynamic Scene subentry."""
+
+    _attr_name = None
+    _attr_icon = "mdi:auto-fix"
+
+    def __init__(self, controller: DynamicSceneController) -> None:
+        """Initialize the Dynamic Scene master enable switch."""
+        super().__init__(controller, "scene_enabled")
+        self._attr_translation_key = None
+
+    @property
+    def is_on(self) -> bool:
+        """Return True if automatic animation is enabled for this subentry."""
+        return self._controller.enabled
+
+    async def async_added_to_hass(self) -> None:
+        """Restore previous enabled state across restarts."""
+        await super().async_added_to_hass()
+        last_state = await self.async_get_last_state()
+        if last_state is not None and last_state.state in (STATE_ON, STATE_OFF):
+            self._controller.enabled = last_state.state == STATE_ON
+            self.async_write_ha_state()
+
+    async def async_turn_on(self, **kwargs: Any) -> None:
+        """Enable automatic scene animation."""
+        await self._controller.async_set_enabled(True)
+
+    async def async_turn_off(self, **kwargs: Any) -> None:
+        """Disable automatic scene animation and stop any active session."""
+        await self._controller.async_set_enabled(False)

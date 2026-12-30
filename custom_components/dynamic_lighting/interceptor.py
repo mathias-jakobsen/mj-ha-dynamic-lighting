@@ -45,6 +45,7 @@ class DynamicLightingHub:
         self._member_to_owner_group: dict[str, tuple[str, str]] = {}
         self._warned_overlaps: set[tuple[str, tuple[str, ...]]] = set()
         self._own_contexts: dict[str, float] = {}
+        self._scene_owned_lights: dict[str, set[str]] = {}
 
         self._intercept_installed = False
         self._intercept_fallback_warned = False
@@ -103,6 +104,39 @@ class DynamicLightingHub:
         entry_id, group_id = mapping
         manager = self._managers.get(entry_id)
         return (manager, group_id) if manager is not None else None
+
+    def claim_scene_lights(
+        self, session_key: str, entity_ids: list[str] | set[str] | tuple[str, ...]
+    ) -> None:
+        """Mark light entities as actively animated by a Dynamic Scene session."""
+        claimed: set[str] = set(entity_ids)
+        for manager in self._managers.values():
+            for group_id, members in manager.resolved_targets.group_to_members.items():
+                if group_id in claimed:
+                    claimed.update(members)
+                elif claimed & members:
+                    claimed.add(group_id)
+        if claimed:
+            self._scene_owned_lights[session_key] = claimed
+        else:
+            self._scene_owned_lights.pop(session_key, None)
+
+    def release_scene_lights(self, session_key: str) -> set[str]:
+        """Release lights previously claimed by a Dynamic Scene session."""
+        return self._scene_owned_lights.pop(session_key, set())
+
+    def is_light_owned_by_dynamic_scene(self, entity_id: str) -> bool:
+        """Return True while entity_id is actively animated by any Dynamic Scene."""
+        return any(
+            entity_id in light_set for light_set in self._scene_owned_lights.values()
+        )
+
+    def get_scene_owned_lights(self) -> frozenset[str]:
+        """Return all light entity IDs currently owned by active Dynamic Scenes."""
+        combined: set[str] = set()
+        for light_set in self._scene_owned_lights.values():
+            combined.update(light_set)
+        return frozenset(combined)
 
     def recompute_ownership(self) -> None:
         """Recompute deterministic per-light ownership, member maps, and overlap warnings."""
@@ -435,6 +469,7 @@ class DynamicLightingHub:
             manager = self._resolve_call_owner(entity_id)
             if (
                 manager is None
+                or self.is_light_owned_by_dynamic_scene(entity_id)
                 or not manager.config.intercept_turn_on
                 or not manager.should_adapt_on_turn_on()
             ):
@@ -520,6 +555,7 @@ class DynamicLightingHub:
             manager = self._resolve_call_owner(entity_id)
             if (
                 manager is None
+                or self.is_light_owned_by_dynamic_scene(entity_id)
                 or not manager.config.intercept_turn_on
                 or not manager.should_adapt_on_turn_on()
             ):

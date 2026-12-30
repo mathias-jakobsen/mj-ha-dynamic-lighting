@@ -19,7 +19,8 @@ Automatically adjust your lights' brightness and color temperature throughout th
 - **Live dashboard controls**: Tune Kelvin limits, brightness limits, sleep settings, transition durations, curve shape, and schedule times live via configuration entities without reloading.
 - **Flexible schedules and sleep mode**: Choose between `time`, `sun`, or `hybrid_winter` schedules with five curve shapes (`sinusoidal`, `sigmoid`, `linear`, `logarithmic`, `quintic`), plus warm Kelvin or RGB sleep mode.
 - **Multi-profile and pause/presence support**: Run separate profiles for different zones (such as main house and bedrooms) with automatic overlap resolution, plus optional pause (e.g. cleaning mode) and presence gating.
-- **Hardware quirk support**: Dedicated selectors for split-command bulbs (such as IKEA fixtures) and no-transition bulbs (such as Matter fixtures with transition bugs).
+- **Hardware quirk support**: Dedicated selectors for split-command bulbs (such as IKEA fixtures) and no-transition bulbs (such as Matter or Govee fixtures with transition bugs).
+- **Optional Dynamic Scenes subentries**: Animate any Home Assistant `scene` automatically when activated across 5 mathematical modes (`organic_drift`, `palette_rotation`, `palette_shuffle`, `phase_wave`, `ember_flicker`) with software transition sub-stepping, per-light drift release, and conflict-free circadian lighting handoff.
 
 ## Supported devices
 
@@ -67,6 +68,13 @@ Use **Reconfigure** on the integration entry to rename a profile or change its c
 
 </details>
 
+### Adding dynamic scenes (optional)
+
+1. Open **Settings -> Devices & services -> Dynamic Lighting** and click **Add dynamic scene** on any profile entry.
+2. Name the dynamic scene (for example `Living room gaming`) and select the target scenes, areas, floors, or labels to animate when turned on.
+3. Choose the animation mode (`organic_drift`, `palette_rotation`, `palette_shuffle`, `phase_wave`, or `ember_flicker`), direction, timing, and variation limits. Hardware quirks (`split_target`, `split_delay_ms`, `no_transition_target`) are inherited automatically from the parent profile.
+4. Fine-tune animation mode, direction, step interval, transition duration, and brightness/hue/saturation/Kelvin variation live via the subentry's configuration entities.
+
 ## Entities
 
 Each profile creates everyday operational controls and diagnostic sensors, plus live configuration entities:
@@ -107,6 +115,25 @@ Each profile creates everyday operational controls and diagnostic sensors, plus 
 | `time` | Evening wind-down start | Live evening wind-down start time (`HH:MM:SS`). |
 | `time` | Evening wind-down end | Live evening wind-down end time (`HH:MM:SS`). |
 | `time` | Winter hold until | Live winter afternoon daylight hold cutoff time (`HH:MM:SS`). |
+
+</details>
+
+<details>
+<summary>Dynamic scene subentry entities (11 entities per subentry)</summary>
+
+| Platform | Entity | Category | Purpose |
+| :--- | :--- | :--- | :--- |
+| `switch` | Subentry name (main entity) | Operational | Master toggle enabling automatic animation when target scenes turn on. |
+| `binary_sensor` | Active | Operational | `on` while a scene is animating, with `active_scenes`, `active_lights`, `animation_mode`, and `step_index` attributes. |
+| `button` | Stop animation | Operational | Immediately stop active scene animations for this subentry. |
+| `select` | Animation mode | Configuration | Live animation mode (`organic_drift`, `palette_rotation`, `palette_shuffle`, `phase_wave`, `ember_flicker`). |
+| `select` | Direction | Configuration | Live animation direction (`forward`, `reverse`, `ping_pong`). |
+| `number` | Step interval | Configuration | Live animation interval in seconds (`1–300 s`). |
+| `number` | Transition duration | Configuration | Live transition duration in seconds (`0–60 s`). |
+| `number` | Brightness variation | Configuration | Live maximum brightness deviation (`0–50 %`). |
+| `number` | Hue variation | Configuration | Live maximum hue shift (`0–180°`). |
+| `number` | Saturation variation | Configuration | Live maximum saturation deviation (`0–50 %`). |
+| `number` | Color temperature variation | Configuration | Live maximum Kelvin deviation (`0–1500 K`). |
 
 </details>
 
@@ -170,6 +197,42 @@ data:
     - light.living_room_lamp
   brightness: true
   color: true
+```
+
+### `dynamic_lighting.start_scene`
+
+Start or restart dynamic animation for a Home Assistant scene using a matching dynamic scene subentry.
+
+| Parameter | Required | Default | Description |
+| :--- | :--- | :--- | :--- |
+| `scene_entity_id` | Yes | — | Target `scene.*` entity ID to animate. |
+| `config_entry_id` | No | Auto-matched | Optional Dynamic Lighting profile entry ID. |
+| `subentry_id` | No | Auto-matched | Optional specific dynamic scene subentry ID. |
+| `skip_settle` | No | `false` | Skip the settle delay and begin animating immediately. |
+
+```yaml
+action: dynamic_lighting.start_scene
+data:
+  scene_entity_id: scene.living_room_evening
+  skip_settle: false
+```
+
+### `dynamic_lighting.stop_scene`
+
+Stop one or all active dynamic scene animations and optionally hand released lights directly back to circadian lighting.
+
+| Parameter | Required | Default | Description |
+| :--- | :--- | :--- | :--- |
+| `scene_entity_id` | No | All active scenes | Optional `scene.*` entity ID to stop. Omit to stop all active scenes. |
+| `config_entry_id` | No | All profiles | Optional Dynamic Lighting profile entry ID. |
+| `subentry_id` | No | All subentries | Optional specific dynamic scene subentry ID. |
+| `apply_circadian` | No | `false` | Immediately re-apply circadian brightness and color on lights released by the stopped scene. |
+
+```yaml
+action: dynamic_lighting.stop_scene
+data:
+  scene_entity_id: scene.living_room_evening
+  apply_circadian: true
 ```
 
 ## Data updates

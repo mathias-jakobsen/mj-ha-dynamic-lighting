@@ -49,6 +49,87 @@
       "reconfigure_successful": "Profilkonfigurationen er opdateret."
     }
   },
+  "config_subentries": {
+    "dynamic_scene": {
+      "entry_type": "Dynamisk scene",
+      "initiate_flow": {
+        "user": "Tilføj dynamisk scene",
+        "reconfigure": "Omkonfigurér dynamisk scene"
+      },
+      "step": {
+        "user": {
+          "title": "Tilføj dynamisk scene",
+          "description": "Animér udvalgte Home Assistant-scener automatisk når de tændes, med nedarvede hardware-tilpasninger fra profilen og konfliktfrit samspil med døgnrytmelys.",
+          "data": {
+            "name": "Navn på dynamisk scene",
+            "scene_target": "Målscener",
+            "scene_exclude_target": "Ekskludér lys",
+            "animation_mode": "Animationstilstand",
+            "direction": "Animationsretning",
+            "step_interval_seconds": "Trininterval",
+            "transition_seconds": "Overgangstid",
+            "settle_delay_seconds": "Indsvingningsforsinkelse",
+            "brightness_variation": "Lysstyrkevariation",
+            "hue_variation": "Farvetonevariation",
+            "saturation_variation": "Mætningsvariation",
+            "kelvin_variation": "Farvetemperaturvariation",
+            "scene_min_brightness_pct": "Minimum lysstyrke",
+            "scene_max_brightness_pct": "Maksimum lysstyrke",
+            "scene_adjust_brightness": "Modulér lysstyrke",
+            "scene_adjust_color": "Modulér farve og farvetemperatur",
+            "software_transition_enable": "Aktivér software-overgangstrin",
+            "software_transition_steps": "Antal software-overgangstrin",
+            "scene_manual_override_detection": "Registrér manuelle justeringer",
+            "scene_manual_override_policy": "Politik ved manuel overstyring",
+            "scene_brightness_tolerance_pct": "Tolerance for lysstyrkeafvigelse",
+            "scene_hue_tolerance": "Tolerance for farvetoneafvigelse",
+            "scene_saturation_tolerance": "Tolerance for mætningsafvigelse",
+            "scene_kelvin_tolerance": "Tolerance for Kelvin-afvigelse",
+            "light_step_delay_ms": "Forsinkelse mellem lys"
+          }
+        },
+        "reconfigure": {
+          "title": "Omkonfigurér dynamisk scene",
+          "description": "Opdatér målscener, animationsadfærd, tolerancer og software-overgange for denne dynamiske scene.",
+          "data": {
+            "name": "Navn på dynamisk scene",
+            "scene_target": "Målscener",
+            "scene_exclude_target": "Ekskludér lys",
+            "animation_mode": "Animationstilstand",
+            "direction": "Animationsretning",
+            "step_interval_seconds": "Trininterval",
+            "transition_seconds": "Overgangstid",
+            "settle_delay_seconds": "Indsvingningsforsinkelse",
+            "brightness_variation": "Lysstyrkevariation",
+            "hue_variation": "Farvetonevariation",
+            "saturation_variation": "Mætningsvariation",
+            "kelvin_variation": "Farvetemperaturvariation",
+            "scene_min_brightness_pct": "Minimum lysstyrke",
+            "scene_max_brightness_pct": "Maksimum lysstyrke",
+            "scene_adjust_brightness": "Modulér lysstyrke",
+            "scene_adjust_color": "Modulér farve og farvetemperatur",
+            "software_transition_enable": "Aktivér software-overgangstrin",
+            "software_transition_steps": "Antal software-overgangstrin",
+            "scene_manual_override_detection": "Registrér manuelle justeringer",
+            "scene_manual_override_policy": "Politik ved manuel overstyring",
+            "scene_brightness_tolerance_pct": "Tolerance for lysstyrkeafvigelse",
+            "scene_hue_tolerance": "Tolerance for farvetoneafvigelse",
+            "scene_saturation_tolerance": "Tolerance for mætningsafvigelse",
+            "scene_kelvin_tolerance": "Tolerance for Kelvin-afvigelse",
+            "light_step_delay_ms": "Forsinkelse mellem lys"
+          }
+        }
+      },
+      "error": {
+        "name_required": "Navnet på den dynamiske scene må ikke være tomt.",
+        "scene_target_required": "Vælg mindst én scene, område, etage eller etiket at animere.",
+        "brightness_range_invalid": "Minimum lysstyrke må ikke overstige maksimum lysstyrke."
+      },
+      "abort": {
+        "reconfigure_successful": "Dynamisk scene er opdateret."
+      }
+    }
+  },
   "options": {
     "step": {
       "init": {
@@ -173,6 +254,28 @@
         "stop_all": "Stop tilpasning af begge attributter hvis én er overstyret",
         "adapt_remaining": "Fortsæt tilpasning af den ikke-overstyrede attribut"
       }
+    },
+    "scene_animation_mode": {
+      "options": {
+        "organic_drift": "Organisk drift (blød flerharmonisk bevægelse omkring udgangspunktet)",
+        "palette_rotation": "Paletrotation (roterer scenens farver mellem lysene)",
+        "palette_shuffle": "Paletblanding (omfordeler scenens farver mellem lysene)",
+        "phase_wave": "Fasebølge (vandrende sinusbølge på tværs af lysene)",
+        "ember_flicker": "Glødeflimren (varm levende lys- og pejsedynamik)"
+      }
+    },
+    "scene_direction": {
+      "options": {
+        "forward": "Fremad",
+        "reverse": "Baglæns",
+        "ping_pong": "Ping-pong"
+      }
+    },
+    "scene_manual_override_policy": {
+      "options": {
+        "release_light": "Frigiv kun det manuelt justerede lys",
+        "stop_scene": "Stop animationen for hele scenen"
+      }
     }
   },
   "entity": {
@@ -204,6 +307,9 @@
     "binary_sensor": {
       "paused": {
         "name": "Sat på pause"
+      },
+      "scene_active": {
+        "name": "Aktiv"
       }
     },
     "button": {
@@ -212,6 +318,9 @@
       },
       "reset_manual_overrides": {
         "name": "Nulstil manuelle overstyringer"
+      },
+      "stop_scene": {
+        "name": "Stop animation"
       }
     },
     "number": {
@@ -238,6 +347,24 @@
       },
       "adaptation_transition_seconds": {
         "name": "Tilpasningsovergang"
+      },
+      "step_interval_seconds": {
+        "name": "Trininterval"
+      },
+      "transition_seconds": {
+        "name": "Overgangstid"
+      },
+      "brightness_variation": {
+        "name": "Lysstyrkevariation"
+      },
+      "hue_variation": {
+        "name": "Farvetonevariation"
+      },
+      "saturation_variation": {
+        "name": "Mætningsvariation"
+      },
+      "kelvin_variation": {
+        "name": "Farvetemperaturvariation"
       }
     },
     "select": {
@@ -257,6 +384,24 @@
           "linear": "Lineær",
           "logarithmic": "Logaritmisk",
           "quintic": "Kvintisk"
+        }
+      },
+      "animation_mode": {
+        "name": "Animationstilstand",
+        "state": {
+          "organic_drift": "Organisk drift",
+          "palette_rotation": "Paletrotation",
+          "palette_shuffle": "Paletblanding",
+          "phase_wave": "Fasebølge",
+          "ember_flicker": "Glødeflimren"
+        }
+      },
+      "direction": {
+        "name": "Retning",
+        "state": {
+          "forward": "Fremad",
+          "reverse": "Baglæns",
+          "ping_pong": "Ping-pong"
         }
       }
     },
@@ -348,6 +493,50 @@
           "description": "Sæt til sand for at pause farvetilpasning eller falsk for at genoptage."
         }
       }
+    },
+    "start_scene": {
+      "name": "Start dynamisk scene",
+      "description": "Start eller genstart animation for en Home Assistant-scene via en matchende dynamisk scene.",
+      "fields": {
+        "scene_entity_id": {
+          "name": "Scene",
+          "description": "Home Assistant scene-entitets-ID der skal animeres."
+        },
+        "config_entry_id": {
+          "name": "Profil",
+          "description": "Valgfri dynamisk belysningsprofil."
+        },
+        "subentry_id": {
+          "name": "Dynamisk scene-ID",
+          "description": "Valgfrit specifikt subentry-ID for dynamisk scene."
+        },
+        "skip_settle": {
+          "name": "Spring indsvingning over",
+          "description": "Indlæs udgangspunkt og start animation med det samme uden indsvingningsforsinkelse."
+        }
+      }
+    },
+    "stop_scene": {
+      "name": "Stop dynamisk scene",
+      "description": "Stop én eller alle aktive dynamiske sceneanimationer og overdrag valgfrit lys direkte tilbage til døgnrytmelys.",
+      "fields": {
+        "scene_entity_id": {
+          "name": "Scene",
+          "description": "Valgfrit scene-entitets-ID at stoppe. Udelad for at stoppe alle aktive dynamiske scener."
+        },
+        "config_entry_id": {
+          "name": "Profil",
+          "description": "Valgfri dynamisk belysningsprofil."
+        },
+        "subentry_id": {
+          "name": "Dynamisk scene-ID",
+          "description": "Valgfrit specifikt subentry-ID for dynamisk scene."
+        },
+        "apply_circadian": {
+          "name": "Anvend døgnrytmelys",
+          "description": "Gendan øjeblikkeligt døgnrytmelysstyrke og -farve på de lys, der frigives fra den stoppede scene."
+        }
+      }
     }
   },
   "exceptions": {
@@ -368,6 +557,18 @@
     },
     "brightness_range_invalid": {
       "message": "Minimum lysstyrke må ikke overstige maksimum lysstyrke."
+    },
+    "invalid_scene_entity": {
+      "message": "Entiteten {scene_entity_id} er ikke en gyldig scene-entitet."
+    },
+    "scene_subentry_not_found": {
+      "message": "Den dynamiske scene {subentry_id} blev ikke fundet."
+    },
+    "no_dynamic_scenes_configured": {
+      "message": "Der er ikke konfigureret nogen dynamiske scener i Dynamic Lighting."
+    },
+    "scene_not_matched": {
+      "message": "Scenen {scene_entity_id} matcher ingen konfigureret dynamisk scene."
     }
   }
 }

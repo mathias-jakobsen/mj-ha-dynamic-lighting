@@ -2,6 +2,14 @@
 
 All notable changes to Dynamic Lighting are documented in this file.
 
+## [v2.2.0] - 2026-12-30
+
+### Added
+- **Native Dynamic Scenes subentries:** Added optional **Dynamic scene** config subentries under any Dynamic Lighting profile to automatically animate activated Home Assistant scenes across five mathematical modes (`organic_drift`, `palette_rotation`, `palette_shuffle`, `phase_wave`, and `ember_flicker`) with `forward`, `reverse`, and `ping_pong` directions.
+- **Software transition sub-stepping and inherited hardware quirks:** Automatically interpolates color and brightness sub-steps for lights lacking hardware transitions (such as Govee or Matter fixtures), deduplicates unchanged brightness calls, and inherits split-command settings and light-group deduplication directly from the parent profile.
+- **Conflict-free circadian handoff:** Tracks actively animated scene lights at the hub level so circadian periodic updates and turn-on interception never conflict with active scenes, with per-light drift release (`release_light` or `stop_scene`) and automatic conflicting-scene detection.
+- **Live Dynamic Scene controls and actions:** Added operational entities (`switch`, `binary_sensor`, `button`), live `CONFIG` entities (`animation_mode`, `direction`, `step_interval_seconds`, `transition_seconds`, and brightness/hue/saturation/Kelvin variations), and native `dynamic_lighting.start_scene` / `dynamic_lighting.stop_scene` service actions (with optional `apply_circadian: true` restoration).
+
 ## [v2.1.0] - 2026-12-29
 
 ### Added

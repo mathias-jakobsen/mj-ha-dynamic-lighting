@@ -49,6 +49,87 @@
       "reconfigure_successful": "Profile configuration updated."
     }
   },
+  "config_subentries": {
+    "dynamic_scene": {
+      "entry_type": "Dynamic scene",
+      "initiate_flow": {
+        "user": "Add dynamic scene",
+        "reconfigure": "Reconfigure dynamic scene"
+      },
+      "step": {
+        "user": {
+          "title": "Add dynamic scene",
+          "description": "Animate selected Home Assistant scenes automatically when turned on, inheriting hardware quirks from this profile with conflict-free circadian handoff.",
+          "data": {
+            "name": "Dynamic scene name",
+            "scene_target": "Target scenes",
+            "scene_exclude_target": "Exclude lights",
+            "animation_mode": "Animation mode",
+            "direction": "Animation direction",
+            "step_interval_seconds": "Step interval",
+            "transition_seconds": "Transition duration",
+            "settle_delay_seconds": "Scene settle delay",
+            "brightness_variation": "Brightness variation",
+            "hue_variation": "Hue variation",
+            "saturation_variation": "Saturation variation",
+            "kelvin_variation": "Color temperature variation",
+            "scene_min_brightness_pct": "Minimum brightness",
+            "scene_max_brightness_pct": "Maximum brightness",
+            "scene_adjust_brightness": "Modulate brightness",
+            "scene_adjust_color": "Modulate color and color temperature",
+            "software_transition_enable": "Enable software transition sub-stepping",
+            "software_transition_steps": "Software transition sub-steps",
+            "scene_manual_override_detection": "Detect manual adjustments",
+            "scene_manual_override_policy": "Manual override policy",
+            "scene_brightness_tolerance_pct": "Brightness drift tolerance",
+            "scene_hue_tolerance": "Hue drift tolerance",
+            "scene_saturation_tolerance": "Saturation drift tolerance",
+            "scene_kelvin_tolerance": "Kelvin drift tolerance",
+            "light_step_delay_ms": "Delay between lights"
+          }
+        },
+        "reconfigure": {
+          "title": "Reconfigure dynamic scene",
+          "description": "Update targets, animation behavior, tolerances, and software transition settings for this dynamic scene.",
+          "data": {
+            "name": "Dynamic scene name",
+            "scene_target": "Target scenes",
+            "scene_exclude_target": "Exclude lights",
+            "animation_mode": "Animation mode",
+            "direction": "Animation direction",
+            "step_interval_seconds": "Step interval",
+            "transition_seconds": "Transition duration",
+            "settle_delay_seconds": "Scene settle delay",
+            "brightness_variation": "Brightness variation",
+            "hue_variation": "Hue variation",
+            "saturation_variation": "Saturation variation",
+            "kelvin_variation": "Color temperature variation",
+            "scene_min_brightness_pct": "Minimum brightness",
+            "scene_max_brightness_pct": "Maximum brightness",
+            "scene_adjust_brightness": "Modulate brightness",
+            "scene_adjust_color": "Modulate color and color temperature",
+            "software_transition_enable": "Enable software transition sub-stepping",
+            "software_transition_steps": "Software transition sub-steps",
+            "scene_manual_override_detection": "Detect manual adjustments",
+            "scene_manual_override_policy": "Manual override policy",
+            "scene_brightness_tolerance_pct": "Brightness drift tolerance",
+            "scene_hue_tolerance": "Hue drift tolerance",
+            "scene_saturation_tolerance": "Saturation drift tolerance",
+            "scene_kelvin_tolerance": "Kelvin drift tolerance",
+            "light_step_delay_ms": "Delay between lights"
+          }
+        }
+      },
+      "error": {
+        "name_required": "Dynamic scene name cannot be empty.",
+        "scene_target_required": "Select at least one scene, area, floor, or label to animate.",
+        "brightness_range_invalid": "Minimum brightness cannot exceed maximum brightness."
+      },
+      "abort": {
+        "reconfigure_successful": "Dynamic scene updated."
+      }
+    }
+  },
   "options": {
     "step": {
       "init": {
@@ -173,6 +254,28 @@
         "stop_all": "Stop adapting both attributes if either is overridden",
         "adapt_remaining": "Continue adapting the non-overridden attribute"
       }
+    },
+    "scene_animation_mode": {
+      "options": {
+        "organic_drift": "Organic drift (smooth multi-harmonic breathing around baseline)",
+        "palette_rotation": "Palette rotation (cycle scene colors across lights)",
+        "palette_shuffle": "Palette shuffle (permute scene colors across lights)",
+        "phase_wave": "Phase wave (travelling sine wave across lights)",
+        "ember_flicker": "Ember flicker (warm candlelight dynamics)"
+      }
+    },
+    "scene_direction": {
+      "options": {
+        "forward": "Forward",
+        "reverse": "Reverse",
+        "ping_pong": "Ping-pong"
+      }
+    },
+    "scene_manual_override_policy": {
+      "options": {
+        "release_light": "Release only the manually adjusted light",
+        "stop_scene": "Stop animating the entire scene"
+      }
     }
   },
   "entity": {
@@ -204,6 +307,9 @@
     "binary_sensor": {
       "paused": {
         "name": "Paused"
+      },
+      "scene_active": {
+        "name": "Active"
       }
     },
     "button": {
@@ -212,6 +318,9 @@
       },
       "reset_manual_overrides": {
         "name": "Reset manual overrides"
+      },
+      "stop_scene": {
+        "name": "Stop animation"
       }
     },
     "number": {
@@ -238,6 +347,24 @@
       },
       "adaptation_transition_seconds": {
         "name": "Adaptation transition"
+      },
+      "step_interval_seconds": {
+        "name": "Step interval"
+      },
+      "transition_seconds": {
+        "name": "Transition duration"
+      },
+      "brightness_variation": {
+        "name": "Brightness variation"
+      },
+      "hue_variation": {
+        "name": "Hue variation"
+      },
+      "saturation_variation": {
+        "name": "Saturation variation"
+      },
+      "kelvin_variation": {
+        "name": "Color temperature variation"
       }
     },
     "select": {
@@ -257,6 +384,24 @@
           "linear": "Linear",
           "logarithmic": "Logarithmic",
           "quintic": "Quintic"
+        }
+      },
+      "animation_mode": {
+        "name": "Animation mode",
+        "state": {
+          "organic_drift": "Organic drift",
+          "palette_rotation": "Palette rotation",
+          "palette_shuffle": "Palette shuffle",
+          "phase_wave": "Phase wave",
+          "ember_flicker": "Ember flicker"
+        }
+      },
+      "direction": {
+        "name": "Direction",
+        "state": {
+          "forward": "Forward",
+          "reverse": "Reverse",
+          "ping_pong": "Ping-pong"
         }
       }
     },
@@ -348,6 +493,50 @@
           "description": "Set to true to pause color adaptation or false to resume it."
         }
       }
+    },
+    "start_scene": {
+      "name": "Start dynamic scene",
+      "description": "Start or restart animation for a Home Assistant scene using a matching dynamic scene subentry.",
+      "fields": {
+        "scene_entity_id": {
+          "name": "Scene",
+          "description": "Home Assistant scene entity ID to animate."
+        },
+        "config_entry_id": {
+          "name": "Profile",
+          "description": "Optional dynamic lighting profile to target."
+        },
+        "subentry_id": {
+          "name": "Dynamic scene subentry ID",
+          "description": "Optional specific dynamic scene subentry ID."
+        },
+        "skip_settle": {
+          "name": "Skip settle delay",
+          "description": "Capture baseline and begin animating immediately without waiting for the settle delay."
+        }
+      }
+    },
+    "stop_scene": {
+      "name": "Stop dynamic scene",
+      "description": "Stop one or all active dynamic scene animations and optionally hand lights directly back to circadian lighting.",
+      "fields": {
+        "scene_entity_id": {
+          "name": "Scene",
+          "description": "Optional scene entity ID to stop. Omit to stop all active dynamic scenes."
+        },
+        "config_entry_id": {
+          "name": "Profile",
+          "description": "Optional dynamic lighting profile to target."
+        },
+        "subentry_id": {
+          "name": "Dynamic scene subentry ID",
+          "description": "Optional specific dynamic scene subentry ID."
+        },
+        "apply_circadian": {
+          "name": "Apply circadian lighting",
+          "description": "Immediately restore circadian brightness and color on lights released by the stopped scene."
+        }
+      }
     }
   },
   "exceptions": {
@@ -368,6 +557,18 @@
     },
     "brightness_range_invalid": {
       "message": "Minimum brightness cannot exceed maximum brightness."
+    },
+    "invalid_scene_entity": {
+      "message": "Entity {scene_entity_id} is not a valid scene entity."
+    },
+    "scene_subentry_not_found": {
+      "message": "Dynamic scene subentry {subentry_id} was not found."
+    },
+    "no_dynamic_scenes_configured": {
+      "message": "No dynamic scene subentries are configured in Dynamic Lighting."
+    },
+    "scene_not_matched": {
+      "message": "Scene {scene_entity_id} does not match any configured dynamic scene subentry."
     }
   }
 }

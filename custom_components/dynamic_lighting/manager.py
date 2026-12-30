@@ -135,9 +135,11 @@ from .const import (
     RGB_COLOR_MODES,
     SLEEP_NON_RGB_BRIGHTNESS_ONLY,
     SLEEP_NON_RGB_SKIP,
+    SUBENTRY_TYPE_DYNAMIC_SCENE,
     TRANSITION_GRACE_SECONDS,
     UNAVAILABLE_STATES,
 )
+from .dynamic_scenes import DynamicSceneConfig, DynamicSceneController
 from .interceptor import DynamicLightingHub
 from .targets import ResolvedTargets, TARGET_KEYS, resolve_profile_targets
 
@@ -555,7 +557,15 @@ class DynamicLightingManager:
         self._paused: bool = False
         self._pause_reason: str | None = None
         self._stopping: bool = False
+        self._internal_option_update: bool = False
+        self.profile_device_id: str | None = None
+        self.scene_controllers: dict[str, DynamicSceneController] = {}
         self._background_tasks: set[asyncio.Task[Any]] = set()
+
+    @property
+    def is_internal_option_update(self) -> bool:
+        """Return True while options or subentries are being updated in place by CONFIG entities."""
+        return self._internal_option_update
 
     def _is_stopping(self) -> bool:
         """Return True if this manager or Home Assistant Core is shutting down."""
@@ -809,7 +819,72 @@ class DynamicLightingManager:
             )
 
         self._schedule_periodic_timer()
+        self._init_scene_controllers()
         self._notify_listeners()
+
+    def _init_scene_controllers(self) -> None:
+        """Instantiate and start DynamicSceneController instances for configured subentries."""
+        subentries = getattr(self._entry, "subentries", None) or {}
+        for subentry_id, subentry in subentries.items():
+            if getattr(subentry, "subentry_type", None) != SUBENTRY_TYPE_DYNAMIC_SCENE:
+                continue
+            data = getattr(subentry, "data", {}) or {}
+            title = str(getattr(subentry, "title", None) or subentry_id)
+            scene_config = DynamicSceneConfig.from_mapping(title, data)
+            controller = DynamicSceneController(
+                manager=self,
+                subentry_id=subentry_id,
+                config=scene_config,
+            )
+            controller.start()
+            self.scene_controllers[subentry_id] = controller
+
+    def sync_scene_subentries_from_entry(self) -> None:
+        """Refresh existing DynamicSceneController configs from ConfigEntry.subentries."""
+        subentries = getattr(self._entry, "subentries", None) or {}
+        for subentry_id, controller in self.scene_controllers.items():
+            subentry = subentries.get(subentry_id)
+            if subentry is None:
+                continue
+            data = getattr(subentry, "data", {}) or {}
+            title = str(getattr(subentry, "title", None) or subentry_id)
+            controller.update_config(DynamicSceneConfig.from_mapping(title, data))
+
+    async def async_update_scene_subentry_option(
+        self,
+        subentry_id: str,
+        option_key: str,
+        value: Any,
+    ) -> None:
+        """Persist a single live Dynamic Scene CONFIG entity value to ConfigSubentry.data."""
+        controller = self.scene_controllers.get(subentry_id)
+        if controller is None:
+            return
+
+        subentries = getattr(self._entry, "subentries", None) or {}
+        subentry = subentries.get(subentry_id)
+        if self._entry is not None and subentry is not None:
+            updated_data = {**(getattr(subentry, "data", {}) or {}), option_key: value}
+            self._internal_option_update = True
+            try:
+                updater = getattr(self.hass.config_entries, "async_update_subentry", None)
+                if callable(updater):
+                    updater(self._entry, subentry, data=updated_data)
+                else:
+                    subentry.data = updated_data
+            finally:
+                self._internal_option_update = False
+            title = str(getattr(subentry, "title", None) or controller.name)
+            controller.update_config(DynamicSceneConfig.from_mapping(title, updated_data))
+        else:
+            current_dict = {
+                field_name: getattr(controller.config, field_name)
+                for field_name in controller.config.__dataclass_fields__
+            }
+            current_dict[option_key] = value
+            controller.update_config(
+                DynamicSceneConfig.from_mapping(controller.name, current_dict)
+            )
 
     @callback
     def _handle_ha_stop(self, _event: Event) -> None:
@@ -863,6 +938,9 @@ class DynamicLightingManager:
         self._unsubs.clear()
         for tracker in self._trackers.values():
             tracker.cancel_off_timer()
+        for controller in list(self.scene_controllers.values()):
+            await controller.async_shutdown()
+        self.scene_controllers.clear()
         for task in list(self._background_tasks):
             task.cancel()
         if self._background_tasks:
@@ -882,7 +960,72 @@ class DynamicLightingManager:
         self.hub.reconcile_interceptor()
         if interval_changed:
             self._schedule_periodic_timer()
+        self._init_scene_controllers()
         self._notify_listeners()
+
+    def _init_scene_controllers(self) -> None:
+        """Instantiate and start DynamicSceneController instances for configured subentries."""
+        subentries = getattr(self._entry, "subentries", None) or {}
+        for subentry_id, subentry in subentries.items():
+            if getattr(subentry, "subentry_type", None) != SUBENTRY_TYPE_DYNAMIC_SCENE:
+                continue
+            data = getattr(subentry, "data", {}) or {}
+            title = str(getattr(subentry, "title", None) or subentry_id)
+            scene_config = DynamicSceneConfig.from_mapping(title, data)
+            controller = DynamicSceneController(
+                manager=self,
+                subentry_id=subentry_id,
+                config=scene_config,
+            )
+            controller.start()
+            self.scene_controllers[subentry_id] = controller
+
+    def sync_scene_subentries_from_entry(self) -> None:
+        """Refresh existing DynamicSceneController configs from ConfigEntry.subentries."""
+        subentries = getattr(self._entry, "subentries", None) or {}
+        for subentry_id, controller in self.scene_controllers.items():
+            subentry = subentries.get(subentry_id)
+            if subentry is None:
+                continue
+            data = getattr(subentry, "data", {}) or {}
+            title = str(getattr(subentry, "title", None) or subentry_id)
+            controller.update_config(DynamicSceneConfig.from_mapping(title, data))
+
+    async def async_update_scene_subentry_option(
+        self,
+        subentry_id: str,
+        option_key: str,
+        value: Any,
+    ) -> None:
+        """Persist a single live Dynamic Scene CONFIG entity value to ConfigSubentry.data."""
+        controller = self.scene_controllers.get(subentry_id)
+        if controller is None:
+            return
+
+        subentries = getattr(self._entry, "subentries", None) or {}
+        subentry = subentries.get(subentry_id)
+        if self._entry is not None and subentry is not None:
+            updated_data = {**(getattr(subentry, "data", {}) or {}), option_key: value}
+            self._internal_option_update = True
+            try:
+                updater = getattr(self.hass.config_entries, "async_update_subentry", None)
+                if callable(updater):
+                    updater(self._entry, subentry, data=updated_data)
+                else:
+                    subentry.data = updated_data
+            finally:
+                self._internal_option_update = False
+            title = str(getattr(subentry, "title", None) or controller.name)
+            controller.update_config(DynamicSceneConfig.from_mapping(title, updated_data))
+        else:
+            current_dict = {
+                field_name: getattr(controller.config, field_name)
+                for field_name in controller.config.__dataclass_fields__
+            }
+            current_dict[option_key] = value
+            controller.update_config(
+                DynamicSceneConfig.from_mapping(controller.name, current_dict)
+            )
 
     async def async_update_option(
         self,
@@ -1143,6 +1286,10 @@ class DynamicLightingManager:
             and self.hub.get_owner_entry_id(parent_group) == self.entry_id
         )
         if not is_direct_managed and not is_managed_group_member:
+            return
+
+        # Lights currently animated by a Dynamic Scene are owned by the scene engine
+        if self.hub.is_light_owned_by_dynamic_scene(entity_id):
             return
 
         tracker = self._get_tracker(entity_id)
@@ -1745,6 +1892,8 @@ class DynamicLightingManager:
         adjusted_count = 0
 
         for entity_id in candidates:
+            if self.hub.is_light_owned_by_dynamic_scene(entity_id):
+                continue
             state = self.hass.states.get(entity_id)
             if state is None:
                 continue

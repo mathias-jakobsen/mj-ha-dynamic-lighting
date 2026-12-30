@@ -439,6 +439,128 @@ def resolve_service_call_lights(
     return expanded
 
 
+def resolve_scene_target(
+    hass: HomeAssistant,
+    raw_target: Any,
+    *,
+    exclude_hidden: bool = False,
+) -> list[str]:
+    """Resolve a TargetSelector mapping to concrete scene.* entity IDs."""
+    target = normalize_target_dict(raw_target)
+    if not has_target_criteria(target):
+        return []
+
+    ent_reg = er.async_get(hass)
+    dev_reg = dr.async_get(hass)
+    area_reg = ar.async_get(hass)
+
+    matched: set[str] = set()
+
+    def _record(entity_id: str) -> None:
+        if not entity_id.startswith("scene."):
+            return
+        if exclude_hidden:
+            reg_entry = ent_reg.async_get(entity_id)
+            if reg_entry is not None and (
+                reg_entry.hidden_by is not None or reg_entry.disabled_by is not None
+            ):
+                return
+        matched.add(entity_id)
+
+    for entity_id in target["entity_id"]:
+        _record(entity_id)
+
+    target_device_set = set(target["device_id"])
+    target_area_set = set(target["area_id"])
+    target_floor_set = set(target["floor_id"])
+    target_label_set = set(target["label_id"])
+
+    if not (
+        target_device_set or target_area_set or target_floor_set or target_label_set
+    ):
+        return sorted(matched)
+
+    area_ids_by_floor: dict[str, set[str]] = {}
+    area_ids_by_label: dict[str, set[str]] = {}
+    for area in area_reg.async_list_areas():
+        floor_id = getattr(area, "floor_id", None)
+        if floor_id:
+            area_ids_by_floor.setdefault(floor_id, set()).add(area.id)
+        for label in getattr(area, "labels", ()) or ():
+            area_ids_by_label.setdefault(label, set()).add(area.id)
+
+    devices_by_label: dict[str, set[str]] = {}
+    device_area_map: dict[str, str | None] = {}
+    for device in _iter_devices(dev_reg):
+        device_area_map[device.id] = device.area_id
+        for label in getattr(device, "labels", ()) or ():
+            devices_by_label.setdefault(label, set()).add(device.id)
+
+    floor_area_set: set[str] = set()
+    for floor_id in target_floor_set:
+        floor_area_set.update(area_ids_by_floor.get(floor_id, ()))
+
+    label_area_set: set[str] = set()
+    label_device_set: set[str] = set()
+    for label_id in target_label_set:
+        label_area_set.update(area_ids_by_label.get(label_id, ()))
+        label_device_set.update(devices_by_label.get(label_id, ()))
+
+    for entry in _iter_entities(ent_reg):
+        entity_id = entry.entity_id
+        if not entity_id.startswith("scene."):
+            continue
+        if entry.disabled_by is not None:
+            continue
+        if exclude_hidden and entry.hidden_by is not None:
+            continue
+
+        entry_device_id = entry.device_id
+        effective_area_id = entry.area_id or (
+            device_area_map.get(entry_device_id) if entry_device_id else None
+        )
+        entry_labels = set(getattr(entry, "labels", ()) or ())
+
+        if (
+            (entry_device_id and entry_device_id in target_device_set)
+            or (effective_area_id and effective_area_id in target_area_set)
+            or (effective_area_id and effective_area_id in floor_area_set)
+            or (entry_labels & target_label_set)
+            or (entry_device_id and entry_device_id in label_device_set)
+            or (effective_area_id and effective_area_id in label_area_set)
+        ):
+            matched.add(entity_id)
+
+    return sorted(matched)
+
+
+def resolve_service_call_scenes(
+    hass: HomeAssistant,
+    service_data: Mapping[str, Any],
+) -> list[str]:
+    """Expand scene.* entity IDs referenced by an incoming scene.turn_on service call."""
+    raw_target: dict[str, Any] = {}
+    nested_target = service_data.get("target")
+    for key in TARGET_KEYS:
+        combined: list[str] = []
+        for source in (service_data, nested_target):
+            if not isinstance(source, Mapping):
+                continue
+            val = source.get(key)
+            if isinstance(val, str):
+                cleaned = val.strip()
+                if cleaned and cleaned != "all":
+                    combined.append(cleaned)
+            elif isinstance(val, (list, tuple, set)):
+                for item in val:
+                    if isinstance(item, str) and item.strip():
+                        combined.append(item.strip())
+        if combined:
+            raw_target[key] = combined
+
+    return resolve_scene_target(hass, raw_target, exclude_hidden=False)
+
+
 def _discover_hardware_groups(
     hass: HomeAssistant,
     *,
